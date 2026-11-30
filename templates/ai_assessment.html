@@ -306,7 +306,15 @@
             }
 
         }
+        .language-selector {
+            width: 150px;
+        }
 
+        .language-selector select {
+            border-radius: 10px;
+            font-size: 13px;
+            cursor: pointer;
+        }
     </style>
 
 </head>
@@ -343,15 +351,87 @@
                 about how you have been feeling recently.
 
             </p>
-
-
+<div class="d-flex align-items-center gap-3">
+            <div class="language-selector">
+    <select id="chatLanguage" class="form-select">
+        <option value="auto">🌐 Auto Detect</option>
+        <option value="English">English</option>
+        <option value="Hindi">हिंदी</option>
+        <option value="Gujarati">ગુજરાતી</option>
+        <option value="Marathi">मराठी</option>
+    </select>
+</div>
         </div>
+</div>
 
 
 
         <!-- ================================= -->
         <!-- CHAT AREA -->
         <!-- ================================= -->
+
+<!-- ================================= -->
+<!-- WELCOME SECTION -->
+<!-- ================================= -->
+
+<div id="welcomeSection" class="p-4 text-center">
+
+    <div class="mb-3">
+        <i class="bi bi-heart-pulse"
+           style="font-size: 55px; color: #0e4a5c;">
+        </i>
+    </div>
+
+    <h3 class="fw-bold">Welcome to MindCare! 💚</h3>
+
+    <p class="text-muted mt-3">
+        MindCare is here to understand your emotional
+        and mental well-being.
+    </p>
+
+    <div class="text-start mx-auto"
+         style="max-width: 550px;">
+
+        <p>
+            <i class="bi bi-check-circle-fill text-success me-2"></i>
+            You will answer 5 simple questions.
+        </p>
+
+        <p>
+            <i class="bi bi-check-circle-fill text-success me-2"></i>
+            Questions will cover your feelings, study stress,
+            sleep and daily life.
+        </p>
+
+        <p>
+            <i class="bi bi-check-circle-fill text-success me-2"></i>
+            You will receive a helpful summary and suggestions.
+        </p>
+
+    </div>
+
+    <p class="small text-muted mt-3">
+        This is a basic wellness assessment, not a medical diagnosis.
+        Your answers will help us understand how you are feeling.
+    </p>
+
+    <button type="button"
+            class="send-btn mt-3"
+            id="startAssessmentBtn">
+
+        <i class="bi bi-play-circle me-2"></i>
+        Yes, Let's Start!
+
+    </button>
+
+    <div class="mt-3">
+        <a href="{{ url_for('student_dashboard') }}"
+           class="btn btn-outline-secondary">
+            Not Now
+        </a>
+    </div>
+
+</div>
 
         <div id="chatSection">
 
@@ -656,6 +736,73 @@
     const sendButton =
         document.getElementById("sendButton");
 
+    
+// ============================================
+// START ASSESSMENT BUTTON
+// ============================================
+
+const welcomeSection =
+    document.getElementById("welcomeSection");
+
+const chatSection =
+    document.getElementById("chatSection");
+
+const startAssessmentBtn =
+    document.getElementById("startAssessmentBtn");
+
+
+startAssessmentBtn.addEventListener("click", async function () {
+
+    startAssessmentBtn.disabled = true;
+
+    startAssessmentBtn.innerHTML =
+        '<span class="spinner-border spinner-border-sm me-2"></span>Starting...';
+
+    try {
+
+        const response = await fetch(
+            "{{ url_for('ai_assessment_start') }}",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                }
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Unable to start assessment.");
+        }
+
+        // HIDE WELCOME
+        welcomeSection.style.display = "none";
+
+        // SHOW CHAT
+        chatSection.style.display = "block";
+
+        // SHOW FIRST AI QUESTION
+        addMessage(data.reply, "ai");
+
+        // FOCUS INPUT
+        messageInput.focus();
+
+    }
+
+    catch (error) {
+
+        alert(error.message);
+
+        startAssessmentBtn.disabled = false;
+
+        startAssessmentBtn.innerHTML =
+            '<i class="bi bi-play-circle me-2"></i> Yes, Let\'s Start!';
+
+    }
+
+});
+
 
     // ============================================
     // ADD MESSAGE
@@ -789,8 +936,8 @@
 
                             body: JSON.stringify({
 
-                                message: message
-
+                                message: message,
+                                language: document.getElementById("chatLanguage").value
                             })
 
                         }

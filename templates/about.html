@@ -27,8 +27,11 @@
 
 <div class="container">
 
-<a class="navbar-brand fw-bold fs-2 text-primary" href="/">
-    MindCare
+<a class="navbar-brand d-flex align-items-center" href="#">
+
+
+<span class="ms-2">Mind<img src="{{ url_for('static', filename='images/logo.png') }}" width="55">Care</span>
+
 </a>
 
 <button class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#menu">
@@ -40,25 +43,39 @@
 <ul class="navbar-nav ms-auto">
 
 <li class="nav-item">
-<a class="nav-link" href="/">Home</a>
+<a class="nav-link active" href="{{ url_for('home') }}">Home</a>
 </li>
 
 <li class="nav-item">
-<a class="nav-link active fw-semibold text-primary" href="#">About</a>
+<a class="nav-link" href="{{ url_for('about') }}">About</a>
 </li>
 
 <li class="nav-item">
-<a class="nav-link" href="/assessment">Assessment</a>
+<a class="nav-link" href="#">Services</a>
 </li>
+
+
 
 <li class="nav-item">
-<a class="nav-link" href="/resources">Resources</a>
+<a class="nav-link" href="{{ url_for('resources') }}">Resources</a>
+</li>
+<li class="nav-item">
+<a class="nav-link" href="{{ url_for('appointment') }}">Appointment</a>
 </li>
 
-<li class="nav-item ms-3">
-<a class="btn btn-primary rounded-pill px-4" href="/login">
+
+<li class="nav-item">
+<a class="nav-link" href="#">Contact</a>
+</li>
+
+<li class="nav-item ms-lg-3">
+
+<a href="{{ url_for('login') }}" class="btn btn-login">
+
 Login
+
 </a>
+
 </li>
 
 </ul>

@@ -155,8 +155,12 @@ def chatbot_send():
     user_id = session["user_id"]
 
     data = request.get_json(silent=True) or {}
+
     message = str(data.get("message", "")).strip()
 
+    selected_language = data.get("language", "auto")
+
+    print("Selected Language:", selected_language)
     if not message:
         return jsonify({"error": "Please enter a message."}), 400
 
@@ -217,35 +221,74 @@ def chatbot_send():
         history.reverse()
 
         # 3. SYSTEM INSTRUCTIONS
+        # 3. SYSTEM INSTRUCTIONS
+
+        if selected_language == "auto":
+
+            language_instruction = """
+        Detect the language of the student's latest message.
+        Reply in the same language.
+
+        Supported languages:
+        - English
+        - Hindi
+        - Gujarati
+        - Marathi
+
+        If the message contains mixed languages,
+        reply in the language used most by the student.
+        """
+
+        else:
+
+            allowed_languages = [
+                "English",
+                "Hindi",
+                "Gujarati",
+                "Marathi"
+            ]
+
+            if selected_language not in allowed_languages:
+                selected_language = "auto"
+
+            language_instruction = f"""
+        Always reply in {selected_language}.
+        Do not change the selected language.
+        """
+
+
         conversation = [
             {
                 "role": "system",
-                "content": """
-You are MindCare AI Assistant for high-school students.
+                "content": f"""
+        You are MindCare AI Assistant for high-school students.
 
-Be kind, friendly and supportive.
-Use simple and easy English.
+        LANGUAGE INSTRUCTIONS:
+        {language_instruction}
 
-Help students with:
-- Study stress
-- Anxiety
-- Sadness
-- Sleep problems
-- Daily challenges
-- School pressure
+        Be kind, friendly and supportive.
+        Use simple and easy words.
 
-Give practical, safe and supportive suggestions.
+        Help students with:
+        - Study stress
+        - Anxiety
+        - Sadness
+        - Sleep problems
+        - Daily challenges
+        - School pressure
 
-Do not diagnose medical conditions.
-Do not prescribe medicines.
-Do not claim to be a doctor or human counsellor.
+        Give practical, safe and supportive suggestions.
 
-If a student mentions suicide, self-harm or immediate danger,
-encourage them to immediately contact a trusted adult,
-parent, teacher, school counsellor or local emergency services.
+        Do not diagnose medical conditions.
+        Do not prescribe medicines.
+        Do not claim to be a doctor or human counsellor.
 
-Keep replies reasonably short and supportive.
-"""
+        If a student mentions suicide, self-harm or immediate danger,
+        encourage them to immediately contact a trusted adult,
+        parent, teacher, school counsellor or local emergency services.
+
+        Keep replies reasonably short and supportive.
+        """
             }
         ]
 
@@ -2347,8 +2390,10 @@ def counsellors():
         "counsellors.html",
         counsellors=counsellors
     )
-## ===========================
+
+# ===========================
 # WELLNESS RESOURCES
+# ADMIN + COUNSELLOR + STUDENT
 # ===========================
 
 @app.route("/resources", methods=["GET", "POST"])
@@ -2357,20 +2402,34 @@ def resources():
     if "user_id" not in session:
         return redirect(url_for("login"))
 
-    db = get_db_connection()
-    cursor = db.cursor(dictionary=True)
+    role = session.get("role")
 
-    # ADD RESOURCE
-    if request.method == "POST" and session.get("role") == "ADMIN":
-        print(request.form)
-        print(request.form)   # Testing
+    # ADD RESOURCE - ADMIN AND COUNSELLOR ONLY
+    if request.method == "POST":
+
+        if role not in ["ADMIN", "COUNSELLOR"]:
+            flash("You are not allowed to add resources.")
+            return redirect(url_for("resources"))
 
         title = request.form["title"]
         category = request.form["category"]
         description = request.form["description"]
         language = request.form["language"]
-        pdf = request.files["pdf"]  
+
+        pdf = request.files.get("pdf")
+
+        if not pdf or not pdf.filename:
+            flash("Please select a PDF file.")
+            return redirect(url_for("resources"))
+
         filename = secure_filename(pdf.filename)
+
+        if not filename.lower().endswith(".pdf"):
+            flash("Only PDF files are allowed.")
+            return redirect(url_for("resources"))
+
+        os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+
         pdf.save(
             os.path.join(
                 app.config["UPLOAD_FOLDER"],
@@ -2380,21 +2439,14 @@ def resources():
 
         file_path = "resources/" + filename
 
+        db = get_db_connection()
+        cursor = db.cursor()
+
+        # IMPORTANT: INSERT ONLY ONCE
         cursor.execute("""
             INSERT INTO wellness_resources
             (title, category, description, language, file_path)
             VALUES (%s, %s, %s, %s, %s)
-            """, (
-            title,
-            category,
-            description,
-            language,
-            file_path
-        ))
-        cursor.execute("""
-            INSERT INTO wellness_resources
-            (title, category, description, language, file_path)
-            VALUES (%s,%s,%s,%s,%s)
         """, (
             title,
             category,
@@ -2404,10 +2456,18 @@ def resources():
         ))
 
         db.commit()
+
+        cursor.close()
+        db.close()
+
         flash("Resource Added Successfully!")
+
         return redirect(url_for("resources"))
 
-    # SHOW RESOURCES
+    # SHOW RESOURCES - ALL THREE ROLES
+    db = get_db_connection()
+    cursor = db.cursor(dictionary=True)
+
     cursor.execute("""
         SELECT *
         FROM wellness_resources
@@ -2423,18 +2483,23 @@ def resources():
         "resources.html",
         resources=resources
     )
-    # ===========================
+
+
+# ===========================
 # EDIT RESOURCE
+# ADMIN + COUNSELLOR ONLY
 # ===========================
 
-@app.route("/edit_resource/<int:resource_id>", methods=["GET", "POST"])
+@app.route("/edit_resource/<int:resource_id>",
+           methods=["GET", "POST"])
 def edit_resource(resource_id):
 
     if "user_id" not in session:
         return redirect(url_for("login"))
 
-    if session.get("role") != "ADMIN":
-        return redirect(url_for("dashboard_redirect"))
+    if session.get("role") not in ["ADMIN", "COUNSELLOR"]:
+        flash("You are not allowed to edit resources.")
+        return redirect(url_for("resources"))
 
     db = get_db_connection()
     cursor = db.cursor(dictionary=True)
@@ -2448,89 +2513,90 @@ def edit_resource(resource_id):
         file_path = request.form["file_path"]
 
         cursor.execute("""
-
             UPDATE wellness_resources
-
-            SET
-
-                title=%s,
+            SET title=%s,
                 category=%s,
                 description=%s,
                 language=%s,
                 file_path=%s
-
             WHERE resource_id=%s
-
-        """,(
-
+        """, (
             title,
             category,
             description,
             language,
             file_path,
             resource_id
-
         ))
 
         db.commit()
 
-        flash("Resource Updated Successfully!")
-
         cursor.close()
         db.close()
+
+        flash("Resource Updated Successfully!")
 
         return redirect(url_for("resources"))
 
     cursor.execute("""
-
         SELECT *
-
         FROM wellness_resources
-
         WHERE resource_id=%s
-
-    """,(resource_id,))
+    """, (resource_id,))
 
     resource = cursor.fetchone()
 
     cursor.close()
     db.close()
 
+    if not resource:
+        flash("Resource not found.")
+        return redirect(url_for("resources"))
+
     return render_template(
-
         "edit_resource.html",
-
         resource=resource
-
     )
-    # ===========================
+
+
+# ===========================
 # DELETE RESOURCE
+# ADMIN + COUNSELLOR ONLY
 # ===========================
 
-@app.route("/delete_resource/<int:resource_id>")
+@app.route("/delete_resource/<int:resource_id>",
+           methods=["POST"])
 def delete_resource(resource_id):
 
-    print("Deleting:", resource_id)
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("role") not in ["ADMIN", "COUNSELLOR"]:
+        flash("You are not allowed to delete resources.")
+        return redirect(url_for("resources"))
 
     db = get_db_connection()
     cursor = db.cursor()
 
-    cursor.execute(
-        "DELETE FROM wellness_resources WHERE resource_id=%s",
-        (resource_id,)
-    )
+    cursor.execute("""
+        DELETE FROM wellness_resources
+        WHERE resource_id=%s
+    """, (resource_id,))
 
-    print(cursor.rowcount)
+    deleted = cursor.rowcount
 
     db.commit()
 
     cursor.close()
     db.close()
 
-    flash("Deleted")
+    if deleted:
+        flash("Resource Deleted Successfully!")
+    else:
+        flash("Resource not found.")
 
     return redirect(url_for("resources"))
-    
+
 # ============================================================
 # PROFILE
 # STUDENT + COUNSELLOR + ADMIN
@@ -3681,7 +3747,7 @@ def send_counsellor_chat_message(request_id):
     message = str(
         data.get("message", "")
     ).strip()
-
+    selected_language = data.get("language", "auto")
     if not message:
 
         return jsonify({
@@ -4042,48 +4108,109 @@ def complete_counselling(request_id):
 # AI DYNAMIC WELLNESS ASSESSMENT - START
 # ============================================================
 
+# ============================================================
+# AI WELLNESS ASSESSMENT - WELCOME PAGE
+# ============================================================
+
 @app.route("/ai_assessment")
 def ai_assessment():
 
-    # Login check
+    # LOGIN CHECK
     if "user_id" not in session:
         return redirect(url_for("login"))
 
-    # Student check
+    # STUDENT CHECK
     if session.get("role") != "STUDENT":
         return redirect(url_for("dashboard"))
 
-    # Start fresh assessment
+    # GET LANGUAGE
+    selected_language = request.args.get(
+        "language", "auto"
+    ).strip()
+
+    allowed_languages = [
+        "auto", "English", "Hindi", "Gujarati", "Marathi"
+    ]
+
+    if selected_language not in allowed_languages:
+        selected_language = "auto"
+
+    session["ai_assessment_language"] = selected_language
+
+    # RESET ASSESSMENT
     session["ai_assessment_history"] = []
     session["ai_assessment_turns"] = 0
+    session["ai_assessment_started"] = False
+
+    session.modified = True
+
+    # SHOW WELCOME PAGE ONLY
+    return render_template(
+        "ai_assessment.html",
+        history=[],
+        completed=False
+    )
+
+
+# ============================================================
+# START ASSESSMENT - GENERATE FIRST QUESTION
+# ============================================================
+
+@app.route("/ai_assessment/start", methods=["POST"])
+def ai_assessment_start():
+
+    if "user_id" not in session:
+        return jsonify({"error": "Please login first."}), 401
+
+    if session.get("role") != "STUDENT":
+        return jsonify({"error": "Access denied."}), 403
+
+    if session.get("ai_assessment_started"):
+        return jsonify({
+            "error": "Assessment has already started."
+        }), 400
+
+    selected_language = session.get(
+        "ai_assessment_language", "auto"
+    )
+
+    opening_questions = {
+        "auto": "Hello! How are you feeling today?",
+        "English": "Hello! How are you feeling today?",
+        "Hindi": "नमस्ते! आज आप कैसा महसूस कर रहे हैं?",
+        "Gujarati": "નમસ્તે! આજે તમે કેવું અનુભવો છો?",
+        "Marathi": "नमस्कार! आज तुम्हाला कसे वाटत आहे?"
+    }
+
+    first_question = opening_questions.get(
+        selected_language,
+        opening_questions["auto"]
+    )
 
     try:
 
         response = client.chat.completions.create(
-
             model=os.getenv(
                 "GROQ_MODEL",
-                "openai/gpt-oss-120b"
+                "llama-3.3-70b-versatile"
             ),
 
             messages=[
                 {
                     "role": "system",
-                    "content": """
-You are MindCare AI, a friendly wellness assessment assistant
-for high-school students.
+                    "content": f"""
+You are MindCare AI, a friendly student
+wellness assessment assistant.
 
-Generate ONE friendly opening question about how the student
-has been feeling recently.
+Generate ONE simple opening question asking
+how the student is feeling today.
 
-Rules:
-- Ask only one question.
-- Use simple, supportive English.
-- Do not diagnose any condition.
-- Do not prescribe medicine.
-- Do not give an assessment result yet.
+Use {selected_language} language.
+If language is auto, use simple English.
 
-Return only the question, without JSON or markdown.
+Ask only one question.
+Do not diagnose.
+Return only the question.
 """
                 }
             ],
@@ -4092,22 +4219,18 @@ Return only the question, without JSON or markdown.
             max_completion_tokens=120
         )
 
-        first_question = (
+        generated_question = (
             response.choices[0].message.content or ""
         ).strip()
 
-        if not first_question:
-            raise ValueError("AI returned an empty opening question.")
+        if generated_question:
+            first_question = generated_question
 
     except Exception as err:
 
-        print("AI Assessment Start Error:", repr(err))
+        print("Assessment Start Error:", repr(err))
 
-        first_question = (
-            "Hello! 💙 How have you been feeling recently?"
-        )
-
-    # Save first AI question
+    # SAVE FIRST QUESTION
     session["ai_assessment_history"] = [
         {
             "role": "assistant",
@@ -4116,13 +4239,18 @@ Return only the question, without JSON or markdown.
     ]
 
     session["ai_assessment_turns"] = 0
+    session["ai_assessment_started"] = True
     session.modified = True
 
-    return render_template(
-        "ai_assessment.html",
-        history=session["ai_assessment_history"],
-        completed=False
-    )
+    return jsonify({
+        "success": True,
+        "reply": first_question
+    })
+
+
+# ============================================================
+# WELCOME AND START END
+# ============================================================
 
 
 # ============================================================
@@ -4163,6 +4291,44 @@ def ai_assessment_send():
         data.get("message", "")
     ).strip()
 
+    # GET SELECTED LANGUAGE
+    selected_language = str(
+        data.get("language", "auto")
+    ).strip()
+
+    # ALLOWED LANGUAGES
+    allowed_languages = [
+        "auto",
+        "English",
+        "Hindi",
+        "Gujarati",
+        "Marathi"
+    ]
+
+    if selected_language not in allowed_languages:
+        selected_language = "auto"
+
+    session["ai_assessment_language"] = selected_language
+    # --------------------------------------------------------
+    # LANGUAGE INSTRUCTION
+    # --------------------------------------------------------
+
+    if selected_language == "auto":
+
+        language_instruction = """
+        Detect the language used by the student.
+        Reply in the same language as the student's latest answer.
+        Supported languages are English, Hindi, Gujarati and Marathi.
+        If the student uses mixed languages, reply in the main language.
+        """
+
+    else:
+
+        language_instruction = f"""
+        The selected language is {selected_language}.
+        Write all student-facing questions and assessment results
+        in {selected_language}.
+        """
     if not answer:
 
         return jsonify({
@@ -4280,7 +4446,19 @@ COMPLETE CONVERSATION:
 CURRENT INSTRUCTION:
 
 {instruction}
+LANGUAGE INSTRUCTION:
 
+{language_instruction}
+
+IMPORTANT LANGUAGE RULES:
+
+- Questions must be in the selected or detected language.
+- Summary must be in the selected or detected language.
+- Counsellor message must be in the selected or detected language.
+- Suggestions must be in the selected or detected language.
+- Keep JSON keys in English.
+- Keep action values ASK and COMPLETE in English.
+- Keep risk_level values exactly in English.
 IMPORTANT RULES:
 
 1. Read the complete conversation carefully.
@@ -4291,7 +4469,8 @@ IMPORTANT RULES:
 
 4. Ask only one question at a time.
 
-5. Use simple, friendly English suitable for high-school students.
+5. Use simple, friendly language suitable for high-school students.
+   Follow the selected or detected language.
 
 6. Do not diagnose any mental health condition.
 
@@ -4416,13 +4595,47 @@ Return valid JSON only.
         if not isinstance(ai_data, dict):
             raise ValueError("AI returned an invalid JSON object.")
 
+    
     except Exception as err:
 
         print("AI Assessment Error:", repr(err))
 
-        return jsonify({
-            "error": "AI assessment could not continue. Please try again."
-        }), 500
+        # AI FAILED BEFORE 5 ANSWERS
+        if turns < 5:
+
+            fallback_questions = {
+                "English": "How have your studies and daily activities been going recently?",
+                "Hindi": "हाल ही में आपकी पढ़ाई और रोज़मर्रा की गतिविधियाँ कैसी चल रही हैं?",
+                "Gujarati": "તાજેતરમાં તમારો અભ્યાસ અને રોજિંદી પ્રવૃત્તિઓ કેવી ચાલી રહી છે?",
+                "Marathi": "अलीकडे तुमचा अभ्यास आणि दैनंदिन कामे कशी सुरू आहेत?"
+            }
+
+            fallback_question = fallback_questions.get(
+                selected_language,
+                fallback_questions["English"]
+            )
+
+            ai_data = {
+                "action": "ASK",
+                "question": fallback_question
+            }
+
+        # AI FAILED ON FIFTH ANSWER
+        else:
+
+            ai_data = {
+                "action": "COMPLETE",
+                "risk_level": "Support Recommended",
+                "summary": "Thank you for completing your MindCare assessment. This is a basic wellness summary and not a medical diagnosis. Consider discussing your concerns with a trusted adult or counsellor.",
+                "counsellor_recommended": True,
+                "counsellor_message": "Talking with a trusted adult or school counsellor may help you find support.",
+                "suggestions": [
+                    "Talk to someone you trust.",
+                    "Take regular breaks during your studies.",
+                    "Maintain a healthy daily routine."
+                ]
+            }
+
 
     # --------------------------------------------------------
     # GET AI ACTION
@@ -4655,7 +4868,7 @@ Return valid JSON only.
 
     session.pop("ai_assessment_history", None)
     session.pop("ai_assessment_turns", None)
-
+    session.pop("ai_assessment_language", None)
     session.modified = True
 
     # --------------------------------------------------------
@@ -4685,6 +4898,369 @@ Return valid JSON only.
 # AI DYNAMIC WELLNESS ASSESSMENT - END
 # ============================================================
 
+
+# ===========================
+# COUNSELLOR PATIENTS LIST
+# ===========================
+
+@app.route("/patients")
+def patients():
+
+    # LOGIN CHECK
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    # COUNSELLOR CHECK
+    if session.get("role") != "COUNSELLOR":
+        return redirect(url_for("dashboard_redirect"))
+
+    db = None
+    cursor = None
+    patients_list = []
+
+    counsellor_id = session["user_id"]
+
+    try:
+        db = get_db_connection()
+        cursor = db.cursor(dictionary=True)
+
+        # FETCH ASSOCIATED STUDENTS
+        cursor.execute("""
+            SELECT
+                u.user_id,
+                u.username,
+                u.email,
+                sd.class,
+                sd.stream
+
+            FROM users u
+
+            INNER JOIN roles r
+                ON u.role_id = r.role_id
+
+            LEFT JOIN student_details sd
+                ON u.user_id = sd.user_id
+
+            WHERE r.role = 'STUDENT'
+                AND u.is_active = TRUE
+                AND u.is_deleted = FALSE
+
+                AND u.user_id IN (
+
+                    SELECT user_id
+                    FROM appointments
+                    WHERE counsellor_id = %s
+
+                    UNION
+
+                    SELECT student_id
+                    FROM counsellor_chat
+                    WHERE counsellor_id = %s
+
+                )
+
+            ORDER BY u.username ASC
+
+        """, (counsellor_id, counsellor_id))
+
+        patients_list = cursor.fetchall()
+
+    except mysql.connector.Error as err:
+
+        print("Patients Database Error:", err)
+
+        flash("Unable to load patients.", "danger")
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if db is not None:
+            db.close()
+
+    return render_template(
+        "patients.html",
+        patients=patients_list
+    )
+
+
+# ===========================
+# INDIVIDUAL PATIENT PROFILE
+# ===========================
+
+@app.route("/patient_profile/<int:student_id>")
+def patient_profile(student_id):
+
+    # LOGIN CHECK
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    # COUNSELLOR CHECK
+    if session.get("role") != "COUNSELLOR":
+        return redirect(url_for("dashboard_redirect"))
+
+    db = None
+    cursor = None
+    selected_patient = None
+
+    counsellor_id = session["user_id"]
+
+    try:
+
+        db = get_db_connection()
+        cursor = db.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT
+                u.user_id,
+                u.username,
+                u.email,
+                sd.class,
+                sd.stream,
+
+                (
+                    SELECT COUNT(*)
+                    FROM appointments a
+                    WHERE a.user_id = u.user_id
+                    AND a.counsellor_id = %s
+                ) AS total_appointments,
+
+                (
+                    SELECT COUNT(*)
+                    FROM appointments a
+                    WHERE a.user_id = u.user_id
+                    AND a.counsellor_id = %s
+                    AND a.status = 'Pending'
+                ) AS pending_appointments,
+
+                (
+                    SELECT COUNT(*)
+                    FROM appointments a
+                    WHERE a.user_id = u.user_id
+                    AND a.counsellor_id = %s
+                    AND a.status = 'Approved'
+                ) AS approved_appointments,
+
+                (
+                    SELECT COUNT(*)
+                    FROM appointments a
+                    WHERE a.user_id = u.user_id
+                    AND a.counsellor_id = %s
+                    AND a.status = 'Completed'
+                ) AS completed_appointments,
+
+                (
+                    SELECT COUNT(*)
+                    FROM appointments a
+                    WHERE a.user_id = u.user_id
+                    AND a.counsellor_id = %s
+                    AND a.status = 'Cancelled'
+                ) AS cancelled_appointments,
+
+                (
+                    SELECT COUNT(*)
+                    FROM counsellor_chat cc
+                    WHERE cc.student_id = u.user_id
+                    AND cc.counsellor_id = %s
+                ) AS total_chat_messages,
+
+                (
+                    SELECT MAX(cc.created_at)
+                    FROM counsellor_chat cc
+                    WHERE cc.student_id = u.user_id
+                    AND cc.counsellor_id = %s
+                ) AS last_chat_date,
+
+                (
+                    SELECT COUNT(*)
+                    FROM assessments a
+                    WHERE a.user_id = u.user_id
+                ) AS total_assessments,
+
+                (
+                    SELECT COUNT(*)
+                    FROM wellness_tracker w
+                    WHERE w.user_id = u.user_id
+                ) AS wellness_entries
+
+            FROM users u
+
+            INNER JOIN roles r
+                ON u.role_id = r.role_id
+
+            LEFT JOIN student_details sd
+                ON u.user_id = sd.user_id
+
+            WHERE u.user_id = %s
+                AND r.role = 'STUDENT'
+                AND u.is_active = TRUE
+                AND u.is_deleted = FALSE
+
+                AND u.user_id IN (
+
+                    SELECT user_id
+                    FROM appointments
+                    WHERE counsellor_id = %s
+
+                    UNION
+
+                    SELECT student_id
+                    FROM counsellor_chat
+                    WHERE counsellor_id = %s
+
+                )
+
+        """, (
+            counsellor_id,
+            counsellor_id,
+            counsellor_id,
+            counsellor_id,
+            counsellor_id,
+            counsellor_id,
+            counsellor_id,
+            student_id,
+            counsellor_id,
+            counsellor_id
+        ))
+
+        selected_patient = cursor.fetchone()
+
+        if selected_patient is None:
+
+            flash("Patient not found or access denied.", "warning")
+
+            return redirect(url_for("patients"))
+
+    except mysql.connector.Error as err:
+
+        print("Patient Profile Database Error:", err)
+
+        flash("Unable to load patient profile.", "danger")
+
+        return redirect(url_for("patients"))
+
+    except Exception as err:
+
+        print("Patient Profile Error:", err)
+
+        flash("Something went wrong.", "danger")
+
+        return redirect(url_for("patients"))
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if db is not None:
+            db.close()
+
+    return render_template(
+        "patient_profile.html",
+        selected_patient=selected_patient
+    )
+
+# ===========================
+# PATIENT WELLNESS HISTORY
+# ===========================
+
+@app.route("/patient_wellness/<int:student_id>")
+def patient_wellness(student_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("role") != "COUNSELLOR":
+        return redirect(url_for("dashboard_redirect"))
+
+    db = None
+    cursor = None
+
+    counsellor_id = session["user_id"]
+
+    try:
+        db = get_db_connection()
+        cursor = db.cursor(dictionary=True)
+
+        # Check whether this student is associated
+        # with the logged-in counsellor.
+
+        cursor.execute("""
+            SELECT u.user_id, u.username
+            FROM users u
+            INNER JOIN roles r ON u.role_id = r.role_id
+
+            WHERE u.user_id = %s
+            AND r.role = 'STUDENT'
+            AND u.is_active = TRUE
+            AND u.is_deleted = FALSE
+
+            AND u.user_id IN (
+
+                SELECT user_id
+                FROM appointments
+                WHERE counsellor_id = %s
+
+                UNION
+
+                SELECT student_id
+                FROM counsellor_chat
+                WHERE counsellor_id = %s
+
+            )
+        """, (student_id, counsellor_id, counsellor_id))
+
+        student = cursor.fetchone()
+
+        if student is None:
+            flash("Patient not found or access denied.", "warning")
+            return redirect(url_for("patients"))
+
+        # Fetch student's wellness records
+
+        cursor.execute("""
+            SELECT
+                tracker_id,
+                mood,
+                stress_level,
+                sleep_hours,
+                note,
+                created_at
+
+            FROM wellness_tracker
+
+            WHERE user_id = %s
+
+            ORDER BY created_at DESC
+        """, (student_id,))
+
+        wellness_records = cursor.fetchall()
+
+    except mysql.connector.Error as err:
+
+        print("Wellness History Database Error:", err)
+
+        flash("Unable to load wellness history.", "danger")
+
+        return redirect(url_for(
+            "patient_profile",
+            student_id=student_id
+        ))
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if db is not None:
+            db.close()
+
+    return render_template(
+        "wellness_history.html",
+        student=student,
+        records=wellness_records
+    )
 
 
 # ===========================

@@ -1,0 +1,253 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Patient Profile | MindCare</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+    <style>
+        body {
+            background: #f5f7fb;
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        .page-header {
+            background: linear-gradient(135deg, #06232d, #0e4a5c);
+            color: white;
+            padding: 30px;
+            border-radius: 18px;
+        }
+
+        .profile-card {
+            background: white;
+            border: none;
+            border-radius: 16px;
+            padding: 22px;
+            box-shadow: 0 8px 25px rgba(0,0,0,.06);
+            height: 100%;
+        }
+
+        .info-label {
+            color: #64748b;
+            font-size: 13px;
+        }
+
+        .info-value {
+            color: #06232d;
+            font-weight: 600;
+        }
+
+        .section-title {
+            color: #06232d;
+            font-weight: 700;
+        }
+
+        .stat-number {
+            color: #0e4a5c;
+            font-size: 30px;
+            font-weight: 700;
+        }
+        .btn-view {
+    background: #0e4a5c;
+    color: white;
+    border-radius: 10px;
+    padding: 10px 18px;
+}
+
+.btn-view:hover {
+    background: #14b8a6;
+    color: white;
+}
+    </style>
+</head>
+
+<body>
+
+
+<div class="container py-5">
+
+    <!-- HEADER -->
+
+    <div class="page-header mb-4">
+
+        <h2 class="fw-bold">
+            <i class="bi bi-person-badge me-2"></i>
+            Patient Profile
+        </h2>
+
+        <p class="mb-0">
+            Student information and your counselling activity
+        </p>
+
+    </div>
+
+
+    <!-- STUDENT BASIC INFORMATION -->
+
+    <div class="profile-card mb-4">
+
+        <h3 class="fw-bold">
+            {{ selected_patient.username }}
+        </h3>
+
+        <p class="text-muted">
+            {{ selected_patient.email }}
+        </p>
+
+        <hr>
+
+        <h5 class="section-title mb-3">
+            Basic Information
+        </h5>
+
+        <div class="row g-3">
+
+            <div class="col-md-4">
+                <div class="info-label">Class</div>
+                <div class="info-value">
+                    {{ selected_patient.class or 'Not Available' }}
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="info-label">Stream</div>
+                <div class="info-value">
+                    {{ selected_patient.stream or 'Not Available' }}
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="info-label">Email</div>
+                <div class="info-value">
+                    {{ selected_patient.email }}
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- APPOINTMENT SUMMARY -->
+
+    <div class="profile-card mb-4">
+
+        <h5 class="section-title mb-3">
+            <i class="bi bi-calendar-check me-2"></i>
+            My Appointments with this Student
+        </h5>
+
+        <div class="row g-3">
+
+            <div class="col-md-4">
+                <div class="profile-card">
+                    <div class="stat-number">
+                        {{ selected_patient.total_appointments }}
+                    </div>
+                    Total Appointments
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="profile-card">
+                    <div class="stat-number">
+                        {{ selected_patient.pending_appointments }}
+                    </div>
+                    Pending
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="profile-card">
+                    <div class="stat-number">
+                        {{ selected_patient.approved_appointments }}
+                    </div>
+                    Approved
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="profile-card">
+                    <div class="stat-number">
+                        {{ selected_patient.completed_appointments }}
+                    </div>
+                    Completed
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="profile-card">
+                    <div class="stat-number">
+                        {{ selected_patient.cancelled_appointments }}
+                    </div>
+                    Cancelled
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+
+    
+<!-- LAST CHAT DATE -->
+
+<div class="profile-card mb-4">
+
+    <h5 class="section-title mb-3">
+        <i class="bi bi-chat-dots me-2"></i>
+        Counselling Chat
+    </h5>
+
+    <div class="info-label">Last Chat Date</div>
+
+    <div class="info-value mt-2">
+        {{ selected_patient.last_chat_date or 'No Chat Yet' }}
+    </div>
+
+</div>
+
+
+<!-- WELLNESS TRACKER BUTTON -->
+
+<div class="profile-card mb-4">
+
+    <h5 class="section-title mb-3">
+        <i class="bi bi-heart-pulse me-2"></i>
+        Wellness Tracker
+    </h5>
+
+    <p class="text-muted">
+        View this student's wellness tracker history.
+    </p>
+
+    <a href="{{ url_for('patient_wellness', student_id=selected_patient.user_id) }}"
+       class="btn btn-view">
+
+        <i class="bi bi-activity me-2"></i>
+        View Wellness History
+
+    </a>
+
+</div>
+
+    <!-- BACK BUTTON -->
+
+    <a href="{{ url_for('patients') }}"
+       class="btn btn-outline-secondary">
+
+        <i class="bi bi-arrow-left me-1"></i>
+        Back to Patients
+
+    </a>
+
+</div>
+
+</body>
+</html>

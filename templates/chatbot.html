@@ -404,6 +404,15 @@
     opacity: .5;
     cursor: not-allowed;
 }
+.language-selector {
+    width: 150px;
+}
+
+.language-selector select {
+    border-radius: 10px;
+    font-size: 13px;
+    cursor: pointer;
+}
 
     </style>
 
@@ -477,11 +486,20 @@
         Complete Chat
 
     </button>
-
+    <div class="language-selector">
+    <select id="chatLanguage" class="form-select">
+        <option value="auto">🌐 Auto Detect</option>
+        <option value="English">English</option>
+        <option value="Hindi">हिंदी</option>
+        <option value="Gujarati">ગુજરાતી</option>
+        <option value="Marathi">मराठी</option>
+    </select>
+</div>
     <i class="bi bi-shield-check fs-4"
         title="Supportive space"></i>
 
 </div>
+
 
             </div>
 
@@ -781,7 +799,8 @@
                         },
 
                         body: JSON.stringify({
-                            message: message
+                            message: message,
+                            language: document.getElementById("chatLanguage").value
                         })
                     }
                 );

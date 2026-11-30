@@ -1,36 +1,133 @@
+
 {% extends "base.html" %}
 
-{% block title %}Edit Resource{% endblock %}
+{% block title %}Edit Resource | MindCare{% endblock %}
 
 {% block content %}
 
+<style>
+:root {
+    --mindcare-navy: #06232d;
+    --mindcare-teal: #0e4a5c;
+    --mindcare-mint: #14b8a6;
+    --mindcare-bg: #f5f7fb;
+}
+
+body {
+    background: var(--mindcare-bg);
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+.edit-header {
+    background: linear-gradient(135deg,
+        var(--mindcare-navy),
+        var(--mindcare-teal));
+    color: white;
+    padding: 30px;
+    border-radius: 20px;
+    margin-bottom: 30px;
+    box-shadow: 0 10px 25px rgba(0,0,0,.08);
+}
+
+.edit-card {
+    border: none;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 8px 25px rgba(0,0,0,.07);
+}
+
+.edit-card .card-header {
+    background: white;
+    color: var(--mindcare-navy);
+    border-bottom: 1px solid #e9eef2;
+    padding: 22px;
+}
+
+.form-label {
+    font-weight: 600;
+    color: var(--mindcare-navy);
+}
+
+.form-control {
+    border: 1px solid #dce5e9;
+    border-radius: 10px;
+    padding: 12px;
+}
+
+.form-control:focus {
+    border-color: var(--mindcare-mint);
+    box-shadow: 0 0 0 .2rem rgba(20,184,166,.15);
+}
+
+.btn-update {
+    background: var(--mindcare-teal);
+    color: white;
+    border: none;
+    border-radius: 10px;
+    padding: 11px 25px;
+    font-weight: 600;
+}
+
+.btn-update:hover {
+    background: var(--mindcare-mint);
+    color: white;
+}
+
+.btn-back {
+    border-radius: 10px;
+    padding: 11px 25px;
+    font-weight: 600;
+}
+
+</style>
+{% include 'includes/sidebar.html' %}
 <div class="container py-4">
 
+    <!-- PAGE HEADER -->
+    <div class="edit-header">
+
+        <h2 class="fw-bold mb-2">
+            <i class="bi bi-pencil-square me-2"></i>
+            Edit Wellness Resource
+        </h2>
+
+        <p class="mb-0">
+            Update resource information and keep your wellness
+            library organized.
+        </p>
+
+    </div>
+
+    <!-- EDIT FORM CARD -->
     <div class="row justify-content-center">
 
-        <div class="col-lg-8">
-            <div class="card shadow">
+        <div class="col-lg-9">
 
-                <div class="card-header bg-warning">
+            <div class="card edit-card">
 
-                    <h4 class="mb-0">
+                <div class="card-header">
 
-                        Edit Resource
-
+                    <h4 class="fw-bold mb-1">
+                        <i class="bi bi-file-earmark-medical me-2"></i>
+                        Resource Details
                     </h4>
+
+                    <small class="text-muted">
+                        Edit the information below and save your changes.
+                    </small>
 
                 </div>
 
-                <div class="card-body">
+                <div class="card-body p-4">
 
                     <form method="POST">
 
-                        <div class="mb-3">
+                        <!-- TITLE -->
+                        <div class="mb-4">
 
                             <label class="form-label">
-
-                                Title
-
+                                <i class="bi bi-card-heading me-1"></i>
+                                Resource Title
                             </label>
 
                             <input
@@ -38,89 +135,106 @@
                                 name="title"
                                 class="form-control"
                                 value="{{ resource.title }}"
+                                placeholder="Enter resource title"
                                 required>
 
                         </div>
 
-                        <div class="mb-3">
+                        <!-- CATEGORY AND LANGUAGE -->
+                        <div class="row">
 
-                            <label class="form-label">
+                            <div class="col-md-6 mb-4">
 
-                                Category
+                                <label class="form-label">
+                                    <i class="bi bi-tags me-1"></i>
+                                    Category
+                                </label>
 
-                            </label>
+                                <input
+                                    type="text"
+                                    name="category"
+                                    class="form-control"
+                                    value="{{ resource.category }}"
+                                    placeholder="Enter category"
+                                    required>
 
-                            <input
-                                type="text"
-                                name="category"
-                                class="form-control"
-                                value="{{ resource.category }}"
-                                required>
+                            </div>
+
+                            <div class="col-md-6 mb-4">
+
+                                <label class="form-label">
+                                    <i class="bi bi-translate me-1"></i>
+                                    Language
+                                </label>
+
+                                <input
+                                    type="text"
+                                    name="language"
+                                    class="form-control"
+                                    value="{{ resource.language }}"
+                                    placeholder="Enter language">
+
+                            </div>
 
                         </div>
 
-                        <div class="mb-3">
+                        <!-- DESCRIPTION -->
+                        <div class="mb-4">
 
                             <label class="form-label">
-
-                                Language
-
-                            </label>
-
-                            <input
-                                type="text"
-                                name="language"
-                                class="form-control"
-                                value="{{ resource.language }}">
-
-                        </div>
-
-                        <div class="mb-3">
-
-                            <label class="form-label">
-
+                                <i class="bi bi-card-text me-1"></i>
                                 Description
-
                             </label>
 
                             <textarea
                                 name="description"
                                 rows="5"
                                 class="form-control"
+                                placeholder="Enter resource description"
                                 required>{{ resource.description }}</textarea>
 
                         </div>
 
+                        <!-- PDF PATH -->
                         <div class="mb-4">
 
                             <label class="form-label">
-
-                                PDF Path
-
+                                <i class="bi bi-file-pdf me-1"></i>
+                                PDF File Path
                             </label>
 
                             <input
                                 type="text"
                                 name="file_path"
                                 class="form-control"
-                                value="{{ resource.file_path }}">
+                                value="{{ resource.file_path }}"
+                                readonly>
+
+                            <small class="text-muted">
+                                Current PDF path is displayed here.
+                            </small>
 
                         </div>
 
-                        <div class="d-flex justify-content-between">
+                        <hr class="my-4">
+
+                        <!-- BUTTONS -->
+                        <div class="d-flex justify-content-between flex-wrap gap-2">
 
                             <a
                                 href="{{ url_for('resources') }}"
-                                class="btn btn-secondary">
+                                class="btn btn-outline-secondary btn-back">
 
-                                Back
+                                <i class="bi bi-arrow-left me-1"></i>
+                                Back to Resources
 
                             </a>
 
                             <button
                                 type="submit"
-                                class="btn btn-warning">
+                                class="btn btn-update">
 
+                                <i class="bi bi-check-circle me-1"></i>
                                 Update Resource
 
                             </button>

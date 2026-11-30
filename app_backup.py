@@ -69,99 +69,76 @@ def about():
 @app.route("/chatbot")
 def chatbot():
 
-    # ===========================
-    # LOGIN CHECK
-    # ===========================
     if "user_id" not in session:
         return redirect(url_for("login"))
 
-
-    # ===========================
-    # STUDENT ONLY
-    # ===========================
     if session.get("role") != "STUDENT":
         return redirect(url_for("dashboard_redirect"))
-
 
     db = None
     cursor = None
 
-
     try:
-
-        # ===========================
-        # DATABASE CONNECTION
-        # ===========================
         db = get_db_connection()
+        cursor = db.cursor(dictionary=True)
 
-        cursor = db.cursor(
-            dictionary=True
-        )
+        user_id = session["user_id"]
 
-
-        # ===========================
-        # GET CHAT HISTORY
-        # ===========================
+        # Find existing ACTIVE session
         cursor.execute("""
-            SELECT
-                message,
-                bot_reply,
-                created_at
+            SELECT session_id
+            FROM chat_sessions
+            WHERE user_id = %s
+            AND status = 'Active'
+            ORDER BY session_id DESC
+            LIMIT 1
+        """, (user_id,))
+
+        active_chat = cursor.fetchone()
+
+        # Create only if no active session exists
+        if active_chat:
+            chat_session_id = active_chat["session_id"]
+
+        else:
+            cursor.execute("""
+                INSERT INTO chat_sessions (user_id)
+                VALUES (%s)
+            """, (user_id,))
+
+            chat_session_id = cursor.lastrowid
+            db.commit()
+
+        # Load previous messages from SAME session
+        cursor.execute("""
+            SELECT message, bot_reply, created_at
             FROM chat_support
             WHERE user_id = %s
-            ORDER BY chat_id DESC
+            AND session_id = %s
+            ORDER BY chat_id ASC
             LIMIT 30
-        """, (
-            session["user_id"],
-        ))
+        """, (user_id, chat_session_id))
 
-
-        # Get records
         chat_history = cursor.fetchall()
 
-
-        # Reverse because newest records
-        # are currently coming first
-        chat_history.reverse()
-
-
-        # ===========================
-        # OPEN CHATBOT PAGE
-        # ===========================
         return render_template(
             "chatbot.html",
             chat_history=chat_history
         )
 
-
     except Exception as err:
 
-        print(
-            "Chat History Error:",
-            repr(err)
-        )
+        if db:
+            db.rollback()
 
+        print("Chat Error:", repr(err))
 
-        # If database error happens,
-        # still open chatbot page
-        return render_template(
-            "chatbot.html",
-            chat_history=[]
-        )
-
+        return "Unable to load chat."
 
     finally:
-
-        # ===========================
-        # CLOSE CURSOR
-        # ===========================
         if cursor:
             cursor.close()
 
-
-        # ===========================
-        # CLOSE DATABASE
-        # ===========================
         if db:
             db.close()
 
@@ -169,138 +146,153 @@ def chatbot():
 @app.route("/chatbot/send", methods=["POST"])
 def chatbot_send():
 
-    # ===========================
-    # LOGIN CHECK
-    # ===========================
     if "user_id" not in session:
-        return jsonify({
-            "error": "Please login first."
-        }), 401
+        return jsonify({"error": "Please login first."}), 401
 
-
-    # ===========================
-    # STUDENT ONLY
-    # ===========================
     if session.get("role") != "STUDENT":
-        return jsonify({
-            "error": "Access denied."
-        }), 403
-
+        return jsonify({"error": "Access denied."}), 403
 
     user_id = session["user_id"]
 
-
-    # ===========================
-    # GET MESSAGE
-    # ===========================
     data = request.get_json(silent=True) or {}
 
-    message = str(
-        data.get("message", "")
-    ).strip()
+    message = str(data.get("message", "")).strip()
 
+    selected_language = data.get("language", "auto")
 
-    # ===========================
-    # VALIDATION
-    # ===========================
+    print("Selected Language:", selected_language)
     if not message:
-        return jsonify({
-            "error": "Please enter a message."
-        }), 400
-
+        return jsonify({"error": "Please enter a message."}), 400
 
     if len(message) > 2000:
-        return jsonify({
-            "error": "Message is too long."
-        }), 400
+        return jsonify({"error": "Message is too long."}), 400
 
-
-    # ===========================
-    # CHECK GROQ API KEY
-    # ===========================
     api_key = os.getenv("GROQ_API_KEY")
 
     if not api_key:
-
-        print("AI CHAT ERROR: GROQ_API_KEY is missing.")
-
         return jsonify({
-            "error": "Groq API key is missing. Please check your .env file."
+            "error": "Groq API key is missing."
         }), 500
-
 
     db = None
     cursor = None
 
-
     try:
 
-        # ===========================
-        # DATABASE CONNECTION
-        # ===========================
         db = get_db_connection()
+        cursor = db.cursor(dictionary=True)
 
-        cursor = db.cursor(
-            dictionary=True
-        )
+        # 1. GET ACTIVE CHAT SESSION
+        cursor.execute("""
+            SELECT session_id
+            FROM chat_sessions
+            WHERE user_id = %s
+            AND status = 'Active'
+            ORDER BY session_id DESC
+            LIMIT 1
+        """, (user_id,))
 
+        active_chat = cursor.fetchone()
 
-        # ===========================
-        # GET PREVIOUS CHAT HISTORY
-        # ===========================
+        if not active_chat:
+
+            cursor.execute("""
+                INSERT INTO chat_sessions (user_id)
+                VALUES (%s)
+            """, (user_id,))
+
+            chat_session_id = cursor.lastrowid
+            db.commit()
+
+        else:
+            chat_session_id = active_chat["session_id"]
+
+        # 2. GET SAME SESSION HISTORY
         cursor.execute("""
             SELECT message, bot_reply
             FROM chat_support
             WHERE user_id = %s
+            AND session_id = %s
             ORDER BY chat_id DESC
             LIMIT 8
-        """, (user_id,))
-
+        """, (user_id, chat_session_id))
 
         history = cursor.fetchall()
-
         history.reverse()
 
+        # 3. SYSTEM INSTRUCTIONS
+        # 3. SYSTEM INSTRUCTIONS
 
-        # ===========================
-        # SYSTEM INSTRUCTIONS
-        # ===========================
+        if selected_language == "auto":
+
+            language_instruction = """
+        Detect the language of the student's latest message.
+        Reply in the same language.
+
+        Supported languages:
+        - English
+        - Hindi
+        - Gujarati
+        - Marathi
+
+        If the message contains mixed languages,
+        reply in the language used most by the student.
+        """
+
+        else:
+
+            allowed_languages = [
+                "English",
+                "Hindi",
+                "Gujarati",
+                "Marathi"
+            ]
+
+            if selected_language not in allowed_languages:
+                selected_language = "auto"
+
+            language_instruction = f"""
+        Always reply in {selected_language}.
+        Do not change the selected language.
+        """
+
+
         conversation = [
             {
                 "role": "system",
-                "content": """
-You are MindCare AI Assistant for high-school students.
+                "content": f"""
+        You are MindCare AI Assistant for high-school students.
 
-Be kind, friendly and supportive.
-Use simple and easy English.
+        LANGUAGE INSTRUCTIONS:
+        {language_instruction}
 
-Help students with:
-- Study stress
-- Anxiety
-- Sadness
-- Sleep problems
-- Daily challenges
-- School pressure
+        Be kind, friendly and supportive.
+        Use simple and easy words.
 
-Give practical, safe and supportive suggestions.
+        Help students with:
+        - Study stress
+        - Anxiety
+        - Sadness
+        - Sleep problems
+        - Daily challenges
+        - School pressure
 
-Do not diagnose medical conditions.
-Do not prescribe medicines.
-Do not claim to be a doctor or human counsellor.
+        Give practical, safe and supportive suggestions.
 
-If a student mentions suicide, self-harm or immediate danger,
-encourage them to immediately contact a trusted adult, parent,
-teacher, school counsellor or local emergency services.
+        Do not diagnose medical conditions.
+        Do not prescribe medicines.
+        Do not claim to be a doctor or human counsellor.
 
-Keep replies reasonably short and supportive.
-"""
+        If a student mentions suicide, self-harm or immediate danger,
+        encourage them to immediately contact a trusted adult,
+        parent, teacher, school counsellor or local emergency services.
+
+        Keep replies reasonably short and supportive.
+        """
             }
         ]
 
-
-        # ===========================
-        # ADD OLD CHAT HISTORY
-        # ===========================
+        # 4. ADD OLD MESSAGES
         for chat in history:
 
             conversation.append({
@@ -308,28 +300,18 @@ Keep replies reasonably short and supportive.
                 "content": chat["message"]
             })
 
-
             conversation.append({
                 "role": "assistant",
-                "content": chat["bot_reply"]
+                "content": chat["bot_reply"] or ""
             })
 
-
-        # ===========================
-        # ADD CURRENT MESSAGE
-        # ===========================
+        # 5. ADD CURRENT MESSAGE
         conversation.append({
             "role": "user",
             "content": message
         })
 
-
-        # ===========================
-        # GROQ AI RESPONSE
-        # ===========================
-        print("AI CHAT: Sending message to Groq...")
-
-
+        # 6. GROQ RESPONSE
         response = client.chat.completions.create(
 
             model=os.getenv(
@@ -338,79 +320,144 @@ Keep replies reasonably short and supportive.
             ),
 
             messages=conversation,
-
             temperature=0.7,
-
             max_completion_tokens=500
         )
 
+        bot_reply = response.choices[0].message.content
 
-        # ===========================
-        # GET AI REPLY
-        # ===========================
-        bot_reply = response.choices[0].message.content.strip()
+        if not bot_reply or not bot_reply.strip():
+            raise ValueError("AI returned an empty response.")
 
+        bot_reply = bot_reply.strip()
 
-        if not bot_reply:
-            raise ValueError(
-                "AI returned an empty response."
-            )
-
-
-        # ===========================
-        # SAVE CHAT IN DATABASE
-        # ===========================
+        # 7. SAVE MESSAGE IN CURRENT SESSION
         cursor.execute("""
             INSERT INTO chat_support
-            (user_id, message, bot_reply)
-            VALUES (%s, %s, %s)
+            (user_id, session_id, message, bot_reply)
+            VALUES (%s, %s, %s, %s)
         """, (
             user_id,
+            chat_session_id,
             message,
             bot_reply
         ))
 
-
         db.commit()
-
-
-        print("AI CHAT SUCCESS!")
-
 
         return jsonify({
             "reply": bot_reply
         })
-
 
     except Exception as err:
 
         if db:
             db.rollback()
 
-
-        print("\n========== GROQ AI CHAT ERROR ==========")
-
-        print("ERROR:", repr(err))
-
+        print("GROQ CHAT ERROR:", repr(err))
         traceback.print_exc()
 
-        print("=========================================\n")
-
-
         return jsonify({
-            "error": str(err)
+            "error": "Unable to generate a reply right now. Please try again."
         }), 500
-
 
     finally:
 
         if cursor:
             cursor.close()
 
-
         if db:
             db.close()
 
+@app.route("/chatbot/complete", methods=["POST"])
+def complete_chat():
+
+    if "user_id" not in session:
+        return jsonify({
+            "error": "Please login first."
+        }), 401
+
+    if session.get("role") != "STUDENT":
+        return jsonify({
+            "error": "Access denied."
+        }), 403
+
+    db = None
+    cursor = None
+
+    try:
+
+        db = get_db_connection()
+        cursor = db.cursor(dictionary=True)
+
+        user_id = session["user_id"]
+
+        # Find current active chat
+        cursor.execute("""
+            SELECT session_id
+            FROM chat_sessions
+            WHERE user_id = %s
+            AND status = 'Active'
+            ORDER BY session_id DESC
+            LIMIT 1
+            FOR UPDATE
+        """, (user_id,))
+
+        active_chat = cursor.fetchone()
+
+        if not active_chat:
+            return jsonify({
+                "error": "No active chat found."
+            }), 404
+
+        old_session_id = active_chat["session_id"]
+
+        # Complete current chat
+        cursor.execute("""
+            UPDATE chat_sessions
+            SET status = 'Completed',
+                completed_at = NOW()
+            WHERE session_id = %s
+            AND user_id = %s
+        """, (old_session_id, user_id))
+
+        # Create new chat session
+        cursor.execute("""
+            INSERT INTO chat_sessions (user_id)
+            VALUES (%s)
+        """, (user_id,))
+
+        new_session_id = cursor.lastrowid
+
+        db.commit()
+
+        print("CHAT COMPLETED:", old_session_id)
+        print("NEW CHAT CREATED:", new_session_id)
+
+        return jsonify({
+            "success": True,
+            "message": "Your previous chat is completed. New chat started!",
+            "new_session_id": new_session_id
+        })
+
+    except Exception as err:
+
+        if db:
+            db.rollback()
+
+        print("Complete Chat Error:", repr(err))
+
+        return jsonify({
+            "error": "Unable to complete chat right now."
+        }), 500
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if db:
+            db.close()
 
 # ===========================
 # COMMON DASHBOARD REDIRECT
@@ -3677,7 +3724,7 @@ def send_counsellor_chat_message(request_id):
     message = str(
         data.get("message", "")
     ).strip()
-
+    selected_language = data.get("language", "auto")
     if not message:
 
         return jsonify({
@@ -4038,48 +4085,109 @@ def complete_counselling(request_id):
 # AI DYNAMIC WELLNESS ASSESSMENT - START
 # ============================================================
 
+# ============================================================
+# AI WELLNESS ASSESSMENT - WELCOME PAGE
+# ============================================================
+
 @app.route("/ai_assessment")
 def ai_assessment():
 
-    # Login check
+    # LOGIN CHECK
     if "user_id" not in session:
         return redirect(url_for("login"))
 
-    # Student check
+    # STUDENT CHECK
     if session.get("role") != "STUDENT":
         return redirect(url_for("dashboard"))
 
-    # Start fresh assessment
+    # GET LANGUAGE
+    selected_language = request.args.get(
+        "language", "auto"
+    ).strip()
+
+    allowed_languages = [
+        "auto", "English", "Hindi", "Gujarati", "Marathi"
+    ]
+
+    if selected_language not in allowed_languages:
+        selected_language = "auto"
+
+    session["ai_assessment_language"] = selected_language
+
+    # RESET ASSESSMENT
     session["ai_assessment_history"] = []
     session["ai_assessment_turns"] = 0
+    session["ai_assessment_started"] = False
+
+    session.modified = True
+
+    # SHOW WELCOME PAGE ONLY
+    return render_template(
+        "ai_assessment.html",
+        history=[],
+        completed=False
+    )
+
+
+# ============================================================
+# START ASSESSMENT - GENERATE FIRST QUESTION
+# ============================================================
+
+@app.route("/ai_assessment/start", methods=["POST"])
+def ai_assessment_start():
+
+    if "user_id" not in session:
+        return jsonify({"error": "Please login first."}), 401
+
+    if session.get("role") != "STUDENT":
+        return jsonify({"error": "Access denied."}), 403
+
+    if session.get("ai_assessment_started"):
+        return jsonify({
+            "error": "Assessment has already started."
+        }), 400
+
+    selected_language = session.get(
+        "ai_assessment_language", "auto"
+    )
+
+    opening_questions = {
+        "auto": "Hello! How are you feeling today?",
+        "English": "Hello! How are you feeling today?",
+        "Hindi": "नमस्ते! आज आप कैसा महसूस कर रहे हैं?",
+        "Gujarati": "નમસ્તે! આજે તમે કેવું અનુભવો છો?",
+        "Marathi": "नमस्कार! आज तुम्हाला कसे वाटत आहे?"
+    }
+
+    first_question = opening_questions.get(
+        selected_language,
+        opening_questions["auto"]
+    )
 
     try:
 
         response = client.chat.completions.create(
-
             model=os.getenv(
                 "GROQ_MODEL",
-                "openai/gpt-oss-120b"
+                "llama-3.3-70b-versatile"
             ),
 
             messages=[
                 {
                     "role": "system",
-                    "content": """
-You are MindCare AI, a friendly wellness assessment assistant
-for high-school students.
+                    "content": f"""
+You are MindCare AI, a friendly student
+wellness assessment assistant.
 
-Generate ONE friendly opening question about how the student
-has been feeling recently.
+Generate ONE simple opening question asking
+how the student is feeling today.
 
-Rules:
-- Ask only one question.
-- Use simple, supportive English.
-- Do not diagnose any condition.
-- Do not prescribe medicine.
-- Do not give an assessment result yet.
+Use {selected_language} language.
+If language is auto, use simple English.
 
-Return only the question, without JSON or markdown.
+Ask only one question.
+Do not diagnose.
+Return only the question.
 """
                 }
             ],
@@ -4088,22 +4196,18 @@ Return only the question, without JSON or markdown.
             max_completion_tokens=120
         )
 
-        first_question = (
+        generated_question = (
             response.choices[0].message.content or ""
         ).strip()
 
-        if not first_question:
-            raise ValueError("AI returned an empty opening question.")
+        if generated_question:
+            first_question = generated_question
 
     except Exception as err:
 
-        print("AI Assessment Start Error:", repr(err))
+        print("Assessment Start Error:", repr(err))
 
-        first_question = (
-            "Hello! 💙 How have you been feeling recently?"
-        )
-
-    # Save first AI question
+    # SAVE FIRST QUESTION
     session["ai_assessment_history"] = [
         {
             "role": "assistant",
@@ -4112,13 +4216,18 @@ Return only the question, without JSON or markdown.
     ]
 
     session["ai_assessment_turns"] = 0
+    session["ai_assessment_started"] = True
     session.modified = True
 
-    return render_template(
-        "ai_assessment.html",
-        history=session["ai_assessment_history"],
-        completed=False
-    )
+    return jsonify({
+        "success": True,
+        "reply": first_question
+    })
+
+
+# ============================================================
+# WELCOME AND START END
+# ============================================================
 
 
 # ============================================================
@@ -4159,6 +4268,44 @@ def ai_assessment_send():
         data.get("message", "")
     ).strip()
 
+    # GET SELECTED LANGUAGE
+    selected_language = str(
+        data.get("language", "auto")
+    ).strip()
+
+    # ALLOWED LANGUAGES
+    allowed_languages = [
+        "auto",
+        "English",
+        "Hindi",
+        "Gujarati",
+        "Marathi"
+    ]
+
+    if selected_language not in allowed_languages:
+        selected_language = "auto"
+
+    session["ai_assessment_language"] = selected_language
+    # --------------------------------------------------------
+    # LANGUAGE INSTRUCTION
+    # --------------------------------------------------------
+
+    if selected_language == "auto":
+
+        language_instruction = """
+        Detect the language used by the student.
+        Reply in the same language as the student's latest answer.
+        Supported languages are English, Hindi, Gujarati and Marathi.
+        If the student uses mixed languages, reply in the main language.
+        """
+
+    else:
+
+        language_instruction = f"""
+        The selected language is {selected_language}.
+        Write all student-facing questions and assessment results
+        in {selected_language}.
+        """
     if not answer:
 
         return jsonify({
@@ -4276,7 +4423,19 @@ COMPLETE CONVERSATION:
 CURRENT INSTRUCTION:
 
 {instruction}
+LANGUAGE INSTRUCTION:
 
+{language_instruction}
+
+IMPORTANT LANGUAGE RULES:
+
+- Questions must be in the selected or detected language.
+- Summary must be in the selected or detected language.
+- Counsellor message must be in the selected or detected language.
+- Suggestions must be in the selected or detected language.
+- Keep JSON keys in English.
+- Keep action values ASK and COMPLETE in English.
+- Keep risk_level values exactly in English.
 IMPORTANT RULES:
 
 1. Read the complete conversation carefully.
@@ -4287,7 +4446,8 @@ IMPORTANT RULES:
 
 4. Ask only one question at a time.
 
-5. Use simple, friendly English suitable for high-school students.
+5. Use simple, friendly language suitable for high-school students.
+   Follow the selected or detected language.
 
 6. Do not diagnose any mental health condition.
 
@@ -4412,13 +4572,47 @@ Return valid JSON only.
         if not isinstance(ai_data, dict):
             raise ValueError("AI returned an invalid JSON object.")
 
+    
     except Exception as err:
 
         print("AI Assessment Error:", repr(err))
 
-        return jsonify({
-            "error": "AI assessment could not continue. Please try again."
-        }), 500
+        # AI FAILED BEFORE 5 ANSWERS
+        if turns < 5:
+
+            fallback_questions = {
+                "English": "How have your studies and daily activities been going recently?",
+                "Hindi": "हाल ही में आपकी पढ़ाई और रोज़मर्रा की गतिविधियाँ कैसी चल रही हैं?",
+                "Gujarati": "તાજેતરમાં તમારો અભ્યાસ અને રોજિંદી પ્રવૃત્તિઓ કેવી ચાલી રહી છે?",
+                "Marathi": "अलीकडे तुमचा अभ्यास आणि दैनंदिन कामे कशी सुरू आहेत?"
+            }
+
+            fallback_question = fallback_questions.get(
+                selected_language,
+                fallback_questions["English"]
+            )
+
+            ai_data = {
+                "action": "ASK",
+                "question": fallback_question
+            }
+
+        # AI FAILED ON FIFTH ANSWER
+        else:
+
+            ai_data = {
+                "action": "COMPLETE",
+                "risk_level": "Support Recommended",
+                "summary": "Thank you for completing your MindCare assessment. This is a basic wellness summary and not a medical diagnosis. Consider discussing your concerns with a trusted adult or counsellor.",
+                "counsellor_recommended": True,
+                "counsellor_message": "Talking with a trusted adult or school counsellor may help you find support.",
+                "suggestions": [
+                    "Talk to someone you trust.",
+                    "Take regular breaks during your studies.",
+                    "Maintain a healthy daily routine."
+                ]
+            }
+
 
     # --------------------------------------------------------
     # GET AI ACTION
@@ -4651,7 +4845,7 @@ Return valid JSON only.
 
     session.pop("ai_assessment_history", None)
     session.pop("ai_assessment_turns", None)
-
+    session.pop("ai_assessment_language", None)
     session.modified = True
 
     # --------------------------------------------------------

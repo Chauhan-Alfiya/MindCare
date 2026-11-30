@@ -108,6 +108,7 @@
 <body>
 
 {% include 'includes/navbar.html' %}
+{% include 'includes/sidebar.html' %}
 
 
 <div class="history-wrapper">
@@ -243,20 +244,31 @@
 
 </div>
 
+{% if session.get('role') == 'COUNSELLOR' %}
 
 <div class="mt-4">
+    <a href="{{ url_for('patient_profile', student_id=student.user_id) }}"
+       class="btn-back">
 
+        <i class="bi bi-arrow-left me-1"></i>
+        Back to Patient Profile
+
+    </a>
+</div>
+
+{% elif session.get('role') == 'STUDENT' %}
+
+<div class="mt-4">
     <a href="{{ url_for('student_dashboard') }}"
        class="btn-back">
 
         <i class="bi bi-arrow-left me-1"></i>
-
         Back to Dashboard
 
     </a>
-
 </div>
 
+{% endif %}
 </div>
 
 {% include 'includes/footer.html' %}

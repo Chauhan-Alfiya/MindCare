@@ -57,6 +57,10 @@
 <li class="nav-item">
 <a class="nav-link" href="{{ url_for('resources') }}">Resources</a>
 </li>
+<li class="nav-item">
+<a class="nav-link" href="{{ url_for('appointment') }}">Appointment</a>
+</li>
+
 
 <li class="nav-item">
 <a class="nav-link" href="#">Contact</a>
@@ -120,13 +124,13 @@ trusted wellness resources in one secure platform.
 
 <div class="mt-4">
 
-<a href="#" class="btn btn-main">
+<a href="{{ url_for('login') }}" class="btn btn-main">
 
 Take Assessment
 
 </a>
 
-<a href="#" class="btn btn-outline-custom">
+<a href="{{ url_for('login') }}" class="btn btn-outline-custom">
 
 AI Chat
 

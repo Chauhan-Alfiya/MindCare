@@ -1,0 +1,248 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Patients | MindCare</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+    <style>
+
+        body {
+            background: #f5f7fb;
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        .page-header {
+            background: linear-gradient(135deg, #06232d, #0e4a5c);
+            color: white;
+            padding: 35px;
+            border-radius: 20px;
+            margin-bottom: 30px;
+        }
+
+        .patient-card {
+            background: white;
+            border: none;
+            border-radius: 18px;
+            padding: 25px;
+            height: 100%;
+            box-shadow: 0 8px 25px rgba(0,0,0,.06);
+            transition: .3s;
+        }
+
+        .patient-card:hover {
+            transform: translateY(-5px);
+        }
+
+        .patient-icon {
+            width: 55px;
+            height: 55px;
+            border-radius: 50%;
+            background: #0e4a5c;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 23px;
+        }
+
+        .info-label {
+            color: #64748b;
+            font-size: 13px;
+        }
+
+        .info-value {
+            color: #06232d;
+            font-weight: 600;
+        }
+
+        .btn-view {
+            background: #0e4a5c;
+            color: white;
+            border-radius: 10px;
+            padding: 10px;
+        }
+
+        .btn-view:hover {
+            background: #14b8a6;
+            color: white;
+        }
+
+    </style>
+
+</head>
+{% include 'includes/navbar.html' %}
+{% include 'includes/sidebar.html' %}
+
+<body>
+
+<div class="container py-5">
+
+    <!-- HEADER -->
+
+    <div class="page-header">
+
+        <h2 class="fw-bold">
+            <i class="bi bi-people-fill me-2"></i>
+            Patients
+        </h2>
+
+        <p class="mb-0">
+            View students associated with your counselling services.
+        </p>
+
+    </div>
+
+
+    <!-- FLASH MESSAGES -->
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+
+                <div class="alert alert-{{ category }} alert-dismissible fade show">
+                    {{ message }}
+
+                    <button type="button"
+                            class="btn-close"
+                            data-bs-dismiss="alert">
+                    </button>
+                </div>
+
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+
+    <!-- PATIENT COUNT -->
+
+    <h4 class="fw-bold mb-4" style="color:#06232d;">
+
+        All Patients ({{ patients|length }})
+
+    </h4>
+
+
+    <!-- PATIENT CARDS -->
+
+    <div class="row g-4">
+
+        {% if patients %}
+
+            {% for p in patients %}
+
+                <div class="col-lg-4 col-md-6">
+
+                    <div class="patient-card">
+
+                        <div class="patient-icon mb-3">
+
+                            {{ p.username[0]|upper }}
+
+                        </div>
+
+
+                        <h4 class="fw-bold" style="color:#06232d;">
+
+                            {{ p.username }}
+
+                        </h4>
+
+
+                        <p class="text-muted mb-3">
+
+                            {{ p.email }}
+
+                        </p>
+
+
+                        <hr>
+
+
+                        <div class="mb-2">
+
+                            <span class="info-label">
+                                Class
+                            </span>
+
+                            <br>
+
+                            <span class="info-value">
+                                {{ p.class or 'Not Available' }}
+                            </span>
+
+                        </div>
+
+
+                        <div class="mb-3">
+
+                            <span class="info-label">
+                                Stream
+                            </span>
+
+                            <br>
+
+                            <span class="info-value">
+                                {{ p.stream or 'Not Available' }}
+                            </span>
+
+                        </div>
+
+
+                        
+<a href="{{ url_for('patient_profile', student_id=p.user_id) }}"
+   class="btn btn-view w-100">
+
+    <i class="bi bi-person-lines-fill me-1"></i>
+    View Patient Profile
+
+</a>
+
+                    </div>
+                    
+                </div>
+
+            {% endfor %}
+
+        {% else %}
+
+            <div class="col-12">
+
+                <div class="card border-0 shadow-sm">
+
+                    <div class="card-body text-center py-5">
+
+                        <i class="bi bi-people display-3 text-secondary"></i>
+
+                        <h4 class="mt-3">
+                            No Patients Found
+                        </h4>
+
+                        <p class="text-muted mb-0">
+                            No students are currently associated with you.
+                        </p>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        {% endif %}
+
+    </div>
+
+
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+</body>
+</html>
