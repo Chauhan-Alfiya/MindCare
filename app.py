@@ -5263,6 +5263,940 @@ def patient_wellness(student_id):
     )
 
 
+
+# ==================================
+# ADMIN - STUDENT MANAGEMENT
+# ==================================
+
+@app.route("/admin/students", methods=["GET", "POST"])
+def admin_students():
+
+    # LOGIN CHECK
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    # ADMIN CHECK
+    if session.get("role") != "ADMIN":
+        return redirect(url_for("dashboard_redirect"))
+
+    db = None
+    cursor = None
+
+    try:
+        db = get_db_connection()
+        cursor = db.cursor(dictionary=True)
+
+        # SEARCH AND FILTER VALUES
+        if request.method == "POST":
+            search = request.form.get("search", "").strip()
+            status = request.form.get("status", "all")
+            student_class = request.form.get("class", "")
+            stream = request.form.get("stream", "")
+        else:
+            search = ""
+            status = "all"
+            student_class = ""
+            stream = ""
+
+        query = """
+            SELECT
+                u.user_id,
+                u.username,
+                u.email,
+                u.is_active,
+                u.created_at,
+                sd.class AS student_class,
+                sd.stream
+
+            FROM users u
+
+            INNER JOIN roles r
+                ON u.role_id = r.role_id
+
+            LEFT JOIN student_details sd
+                ON u.user_id = sd.user_id
+
+            WHERE r.role = 'STUDENT'
+            AND u.is_deleted = FALSE
+        """
+
+        params = []
+
+        # SEARCH
+        if search:
+            query += """
+                AND (
+                    u.username LIKE %s
+                    OR u.email LIKE %s
+                )
+            """
+            search_value = f"%{search}%"
+            params.extend([search_value, search_value])
+
+        # STATUS FILTER
+        if status == "active":
+            query += " AND u.is_active = TRUE"
+        elif status == "inactive":
+            query += " AND u.is_active = FALSE"
+
+        # CLASS FILTER
+        if student_class in ["11th", "12th"]:
+            query += " AND sd.class = %s"
+            params.append(student_class)
+
+        # STREAM FILTER
+        if stream in ["Science", "Commerce", "Arts"]:
+            query += " AND sd.stream = %s"
+            params.append(stream)
+
+        query += " ORDER BY u.created_at DESC"
+
+        cursor.execute(query, tuple(params))
+        students = cursor.fetchall()
+
+        return render_template(
+            "admin_students.html",
+            students=students,
+            search=search,
+            status=status,
+            selected_class=student_class,
+            selected_stream=stream
+        )
+
+    except mysql.connector.Error as err:
+        print("Admin Student Error:", err)
+        flash("Unable to load student records.", "danger")
+        return redirect(url_for("admin_dashboard"))
+
+    finally:
+        if cursor is not None:
+            cursor.close()
+
+        if db is not None:
+            db.close()
+
+
+# ==================================
+# ADMIN - UPDATE STUDENT
+# ==================================
+
+@app.route("/admin/student/edit/<int:student_id>",
+           methods=["GET", "POST"])
+def admin_edit_student(student_id):
+
+    # LOGIN CHECK
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    # ADMIN CHECK
+    if session.get("role") != "ADMIN":
+        return redirect(url_for("dashboard_redirect"))
+
+    db = None
+    cursor = None
+
+    try:
+        db = get_db_connection()
+        cursor = db.cursor(dictionary=True)
+
+        # FETCH STUDENT
+        cursor.execute("""
+            SELECT
+                u.user_id,
+                u.username,
+                u.email,
+                sd.class AS student_class,
+                sd.stream
+
+            FROM users u
+
+            INNER JOIN roles r
+                ON u.role_id = r.role_id
+
+            LEFT JOIN student_details sd
+                ON u.user_id = sd.user_id
+
+            WHERE u.user_id = %s
+            AND r.role = 'STUDENT'
+            AND u.is_deleted = FALSE
+        """, (student_id,))
+
+        student = cursor.fetchone()
+
+        if student is None:
+            flash("Student not found.", "warning")
+            return redirect(url_for("admin_students"))
+
+        # UPDATE FORM SUBMISSION
+        if request.method == "POST":
+
+            username = request.form.get("username", "").strip()
+            email = request.form.get("email", "").strip()
+            student_class = request.form.get("class", "")
+            stream = request.form.get("stream", "")
+
+            # BASIC VALIDATION
+            if not username or not email:
+                flash("Username and email are required.", "danger")
+
+            elif student_class not in ["11th", "12th"]:
+                flash("Please select a valid class.", "danger")
+
+            elif stream not in ["Science", "Commerce", "Arts"]:
+                flash("Please select a valid stream.", "danger")
+
+            else:
+                # CHECK DUPLICATE EMAIL
+                cursor.execute("""
+                    SELECT user_id
+                    FROM users
+                    WHERE email = %s
+                    AND user_id != %s
+                    AND is_deleted = FALSE
+                """, (email, student_id))
+
+                existing_email = cursor.fetchone()
+
+                if existing_email:
+                    flash("This email is already registered.", "danger")
+
+                else:
+                    # UPDATE USER TABLE
+                    cursor.execute("""
+                        UPDATE users
+                        SET username = %s,
+                            email = %s
+                        WHERE user_id = %s
+                    """, (username, email, student_id))
+
+                    # CHECK STUDENT DETAILS
+                    cursor.execute("""
+                        SELECT user_id
+                        FROM student_details
+                        WHERE user_id = %s
+                    """, (student_id,))
+
+                    details_exists = cursor.fetchone()
+
+                    if details_exists:
+                        cursor.execute("""
+                            UPDATE student_details
+                            SET `class` = %s,
+                                stream = %s
+                            WHERE user_id = %s
+                        """, (student_class, stream, student_id))
+
+                    else:
+                        cursor.execute("""
+                            INSERT INTO student_details
+                                (user_id, `class`, stream)
+                            VALUES (%s, %s, %s)
+                        """, (student_id, student_class, stream))
+
+                    db.commit()
+
+                    flash("Student details updated successfully.", "success")
+
+                    return redirect(url_for(
+                        "admin_students",
+                        student_id=student_id
+                    ))
+
+        return render_template(
+            "admin_edit_student.html",
+            student=student
+        )
+
+    except mysql.connector.Error as err:
+        if db is not None:
+            db.rollback()
+
+        print("Update Student Error:", err)
+        flash("Unable to update student details.", "danger")
+        return redirect(url_for("admin_students"))
+
+    finally:
+        if cursor is not None:
+            cursor.close()
+
+        if db is not None:
+            db.close()
+
+# ==================================
+# ADMIN - VIEW STUDENT DETAILS
+# ==================================
+
+@app.route("/admin/student/<int:student_id>")
+def admin_student(student_id):
+
+    # LOGIN CHECK
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    # ADMIN CHECK
+    if session.get("role") != "ADMIN":
+        return redirect(url_for("dashboard_redirect"))
+
+    db = None
+    cursor = None
+
+    try:
+        db = get_db_connection()
+        cursor = db.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT
+                u.user_id,
+                u.username,
+                u.email,
+                u.is_active,
+                u.created_at,
+                sd.class AS student_class,
+                sd.stream
+
+            FROM users u
+
+            INNER JOIN roles r
+                ON u.role_id = r.role_id
+
+            LEFT JOIN student_details sd
+                ON u.user_id = sd.user_id
+
+            WHERE u.user_id = %s
+            AND r.role = 'STUDENT'
+            AND u.is_deleted = FALSE
+        """, (student_id,))
+
+        student = cursor.fetchone()
+
+        if student is None:
+            flash("Student not found.", "warning")
+            return redirect(url_for("admin_students"))
+
+        return render_template(
+            "admin_student_detail.html",
+            student=student
+        )
+
+    except mysql.connector.Error as err:
+        print("View Student Error:", err)
+        flash("Unable to load student details.", "danger")
+        return redirect(url_for("admin_students"))
+
+    finally:
+        if cursor is not None:
+            cursor.close()
+
+        if db is not None:
+            db.close()
+
+# ==================================
+# ADMIN - DELETE STUDENT
+# ==================================
+
+@app.route("/admin/student/delete/<int:student_id>", methods=["POST"])
+def admin_delete_student(student_id):
+
+    # LOGIN CHECK
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    # ADMIN CHECK
+    if session.get("role") != "ADMIN":
+        return redirect(url_for("dashboard_redirect"))
+
+    db = None
+    cursor = None
+
+    try:
+        db = get_db_connection()
+        cursor = db.cursor()
+
+        cursor.execute("""
+            UPDATE users
+            SET is_deleted = TRUE
+            WHERE user_id = %s
+            AND role_id = (
+                SELECT role_id
+                FROM roles
+                WHERE role = 'STUDENT'
+            )
+            AND is_deleted = FALSE
+        """, (student_id,))
+
+        db.commit()
+
+        if cursor.rowcount > 0:
+            flash("Student deleted successfully.", "success")
+        else:
+            flash("Student not found.", "warning")
+
+    except mysql.connector.Error as err:
+
+        if db is not None:
+            db.rollback()
+
+        print("Delete Student Error:", err)
+        flash("Unable to delete student.", "danger")
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if db is not None:
+            db.close()
+
+    return redirect(url_for("admin_students"))
+
+
+# ==================================
+# ADMIN - COUNSELLOR MANAGEMENT
+# ==================================
+
+@app.route("/admin/counsellors", methods=["GET", "POST"])
+def admin_counsellors():
+
+    # LOGIN CHECK
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    # ADMIN CHECK
+    if session.get("role") != "ADMIN":
+        return redirect(url_for("dashboard_redirect"))
+
+    db = None
+    cursor = None
+
+    try:
+        db = get_db_connection()
+        cursor = db.cursor(dictionary=True)
+
+        # SEARCH AND FILTER VALUES
+        if request.method == "POST":
+            search = request.form.get("search", "").strip()
+            status = request.form.get("status", "all")
+        else:
+            search = ""
+            status = "all"
+
+        query = """
+            SELECT
+                u.user_id,
+                u.username,
+                u.email,
+                u.is_active,
+                u.created_at
+
+            FROM users u
+
+            INNER JOIN roles r
+                ON u.role_id = r.role_id
+
+            WHERE r.role = 'COUNSELLOR'
+            AND u.is_deleted = FALSE
+        """
+
+        params = []
+
+        # SEARCH
+        if search:
+            query += """
+                AND (
+                    u.username LIKE %s
+                    OR u.email LIKE %s
+                )
+            """
+
+            search_value = f"%{search}%"
+            params.extend([search_value, search_value])
+
+        # STATUS FILTER
+        if status == "active":
+            query += " AND u.is_active = TRUE"
+
+        elif status == "inactive":
+            query += " AND u.is_active = FALSE"
+
+        query += " ORDER BY u.created_at DESC"
+
+        cursor.execute(query, tuple(params))
+
+        counsellors = cursor.fetchall()
+
+        return render_template(
+            "admin_counsellors.html",
+            counsellors=counsellors,
+            search=search,
+            status=status
+        )
+
+    except mysql.connector.Error as err:
+
+        print("Admin Counsellor Error:", err)
+
+        flash("Unable to load counsellor records.", "danger")
+
+        return redirect(url_for("admin_dashboard"))
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if db is not None:
+            db.close()
+
+# ===========================
+# ADMIN EDIT COUNSELLOR
+# ===========================
+
+@app.route("/admin/counsellor/edit/<int:counsellor_id>", methods=["GET", "POST"])
+def admin_edit_counsellor(counsellor_id):
+
+    # LOGIN CHECK
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    # ADMIN CHECK
+    if session.get("role") != "ADMIN":
+        return redirect(url_for("dashboard_redirect"))
+
+    db = None
+    cursor = None
+
+    try:
+        db = get_db_connection()
+        cursor = db.cursor(dictionary=True)
+
+        # FETCH COUNSELLOR
+        cursor.execute(
+            """
+            SELECT
+                u.user_id,
+                u.username,
+                u.email,
+                cd.qualification,
+                cd.specialization,
+                cd.experience
+
+            FROM users u
+
+            INNER JOIN roles r
+                ON u.role_id = r.role_id
+
+            LEFT JOIN counsellor_details cd
+                ON u.user_id = cd.user_id
+
+            WHERE u.user_id = %s
+            AND r.role = 'COUNSELLOR'
+            AND u.is_deleted = FALSE
+            """,
+            (counsellor_id,)
+        )
+
+        counsellor = cursor.fetchone()
+
+        if not counsellor:
+            flash("Counsellor not found.", "warning")
+            return redirect(url_for("admin_counsellors"))
+
+        # UPDATE COUNSELLOR
+        if request.method == "POST":
+
+            username = request.form.get("username", "").strip()
+            email = request.form.get("email", "").strip()
+            qualification = request.form.get("qualification", "").strip()
+            specialization = request.form.get("specialization", "").strip()
+            experience = request.form.get("experience", "").strip()
+
+            if not all([username, email, qualification, specialization, experience]):
+                flash("Please fill all required fields.", "danger")
+                return redirect(url_for(
+                    "admin_edit_counsellor",
+                    counsellor_id=counsellor_id
+                ))
+
+            try:
+                experience = int(experience)
+                if experience < 0:
+                    raise ValueError
+            except ValueError:
+                flash("Please enter valid experience.", "danger")
+                return redirect(url_for(
+                    "admin_edit_counsellor",
+                    counsellor_id=counsellor_id
+                ))
+
+            # CHECK DUPLICATE EMAIL
+            cursor.execute(
+                """
+                SELECT user_id FROM users
+                WHERE email = %s AND user_id != %s
+                """,
+                (email, counsellor_id)
+            )
+
+            if cursor.fetchone():
+                flash("Email already exists.", "danger")
+                return redirect(url_for(
+                    "admin_edit_counsellor",
+                    counsellor_id=counsellor_id
+                ))
+
+            # CHECK DUPLICATE USERNAME
+            cursor.execute(
+                """
+                SELECT user_id FROM users
+                WHERE username = %s AND user_id != %s
+                """,
+                (username, counsellor_id)
+            )
+
+            if cursor.fetchone():
+                flash("Username already exists.", "danger")
+                return redirect(url_for(
+                    "admin_edit_counsellor",
+                    counsellor_id=counsellor_id
+                ))
+
+            # UPDATE USERS
+            cursor.execute(
+                """
+                UPDATE users
+                SET username = %s,
+                    email = %s
+                WHERE user_id = %s
+                """,
+                (username, email, counsellor_id)
+            )
+
+            # UPDATE COUNSELLOR DETAILS
+            cursor.execute(
+                """
+                UPDATE counsellor_details
+                SET qualification = %s,
+                    specialization = %s,
+                    experience = %s
+                WHERE user_id = %s
+                """,
+                (
+                    qualification,
+                    specialization,
+                    experience,
+                    counsellor_id
+                )
+            )
+
+            db.commit()
+
+            flash("Counsellor updated successfully.", "success")
+
+            return redirect(url_for(
+                "admin_counsellors"
+            ))
+
+        return render_template(
+            "admin_edit_counsellor.html",
+            counsellor=counsellor
+        )
+
+    except mysql.connector.Error as err:
+
+        if db:
+            db.rollback()
+
+        print("Edit Counsellor Error:", err)
+
+        flash("Unable to update counsellor.", "danger")
+
+        return redirect(url_for("admin_counsellors"))
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if db:
+            db.close()
+
+
+# ===========================
+# ADMIN COUNSELLOR DETAIL
+# ===========================
+
+@app.route("/admin/counsellor/<int:counsellor_id>")
+def admin_counsellor_detail(counsellor_id):
+
+    # LOGIN CHECK
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    # ADMIN CHECK
+    if session.get("role") != "ADMIN":
+        return redirect(url_for("dashboard_redirect"))
+
+    db = None
+    cursor = None
+
+    try:
+        db = get_db_connection()
+        cursor = db.cursor(dictionary=True)
+
+        cursor.execute(
+            """
+            SELECT
+                u.user_id,
+                u.username,
+                u.email,
+                u.is_active,
+                u.created_at,
+                cd.qualification,
+                cd.specialization,
+                cd.experience
+
+            FROM users u
+
+            INNER JOIN roles r
+                ON u.role_id = r.role_id
+
+            LEFT JOIN counsellor_details cd
+                ON u.user_id = cd.user_id
+
+            WHERE u.user_id = %s
+            AND r.role = 'COUNSELLOR'
+            AND u.is_deleted = FALSE
+            """,
+            (counsellor_id,)
+        )
+
+        counsellor = cursor.fetchone()
+
+        if not counsellor:
+            flash("Counsellor not found.", "warning")
+            return redirect(url_for("admin_counsellors"))
+
+        return render_template(
+            "admin_counsellor_detail.html",
+            counsellor=counsellor
+        )
+
+    except mysql.connector.Error as err:
+
+        print("Counsellor Detail Error:", err)
+        flash("Unable to load counsellor details.", "danger")
+
+        return redirect(url_for("admin_counsellors"))
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if db:
+            db.close()
+
+# ===========================
+# ADMIN DELETE COUNSELLOR
+# ===========================
+
+@app.route("/admin/counsellor/delete/<int:counsellor_id>", methods=["POST"])
+def admin_delete_counsellor(counsellor_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("role") != "ADMIN":
+        return redirect(url_for("dashboard_redirect"))
+
+    db = None
+    cursor = None
+
+    try:
+        db = get_db_connection()
+        cursor = db.cursor()
+
+        cursor.execute(
+            """
+            UPDATE users
+            SET is_deleted = TRUE
+            WHERE user_id = %s
+            AND role_id = (
+                SELECT role_id
+                FROM roles
+                WHERE role = 'COUNSELLOR'
+            )
+            """,
+            (counsellor_id,)
+        )
+
+        if cursor.rowcount == 0:
+            flash("Counsellor not found.", "warning")
+        else:
+            db.commit()
+            flash("Counsellor deleted successfully.", "success")
+
+        return redirect(url_for("admin_counsellors"))
+
+    except mysql.connector.Error as err:
+        if db:
+            db.rollback()
+
+        print("Delete Counsellor Error:", err)
+        flash("Unable to delete counsellor.", "danger")
+        return redirect(url_for("admin_counsellors"))
+
+    finally:
+        if cursor:
+            cursor.close()
+        if db:
+            db.close()
+
+
+# ==================================
+# ADMIN - ALL APPOINTMENTS
+# ==================================
+
+@app.route("/admin/appointments")
+def admin_all_appointments():
+
+    # LOGIN CHECK
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    # ADMIN CHECK
+    if session.get("role") != "ADMIN":
+        return redirect(url_for("dashboard_redirect"))
+
+    db = None
+    cursor = None
+
+    try:
+        db = get_db_connection()
+        cursor = db.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT
+                a.appointment_id,
+                a.user_id,
+                a.counsellor_id,
+                a.appointment_date,
+                a.appointment_time,
+                a.reason,
+                a.status,
+
+                s.username AS student_name,
+                c.username AS counsellor_name
+
+            FROM appointments a
+
+            INNER JOIN users s
+                ON a.user_id = s.user_id
+
+            INNER JOIN users c
+                ON a.counsellor_id = c.user_id
+
+            ORDER BY
+                a.appointment_date DESC,
+                a.appointment_time DESC
+        """)
+
+        appointments = cursor.fetchall()
+
+        return render_template(
+            "admin_all_appointment.html",
+            appointments=appointments
+        )
+
+    except mysql.connector.Error as err:
+
+        print("Admin All Appointments Error:", err)
+
+        flash("Unable to load appointments.", "danger")
+
+        return redirect(url_for("admin_dashboard"))
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if db:
+            db.close()
+
+# ==================================
+# ADMIN - APPOINTMENT DETAIL
+# ==================================
+
+@app.route("/admin/appointment/<int:appointment_id>")
+def admin_appointment_detail(appointment_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("role") != "ADMIN":
+        return redirect(url_for("dashboard_redirect"))
+
+    db = None
+    cursor = None
+
+    try:
+        db = get_db_connection()
+        cursor = db.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT
+                a.appointment_id,
+                a.appointment_date,
+                a.appointment_time,
+                a.reason,
+                a.status,
+
+                s.username AS student_name,
+                s.email AS student_email,
+
+                c.username AS counsellor_name,
+                c.email AS counsellor_email
+
+            FROM appointments a
+
+            INNER JOIN users s
+                ON a.user_id = s.user_id
+
+            INNER JOIN users c
+                ON a.counsellor_id = c.user_id
+
+            WHERE a.appointment_id = %s
+
+        """, (appointment_id,))
+
+        appointment = cursor.fetchone()
+
+        if not appointment:
+            flash("Appointment not found.", "warning")
+            return redirect(url_for("admin_all_appointments"))
+
+        return render_template(
+            "admin_appointment_detail.html",
+            appointment=appointment
+        )
+
+    except mysql.connector.Error as err:
+
+        print("Admin Appointment Detail Error:", err)
+
+        flash("Unable to load appointment details.", "danger")
+
+        return redirect(url_for("admin_all_appointments"))
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if db:
+            db.close()
+
 # ===========================
 # LOGOUT
 # ===========================
