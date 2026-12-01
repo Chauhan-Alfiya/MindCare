@@ -1,0 +1,399 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>About | MindCare</title>
+
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+
+    <!-- Main CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+
+</head>
+
+<body class="bg-light">
+
+<!-- ================= NAVBAR ================= -->
+
+<nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm">
+
+<div class="container">
+
+<a class="navbar-brand d-flex align-items-center" href="#">
+
+
+<span class="ms-2">Mind<img src="{{ url_for('static', filename='images/logo.png') }}" width="55">Care</span>
+
+</a>
+
+<button class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#menu">
+    <span class="navbar-toggler-icon"></span>
+</button>
+
+<div class="collapse navbar-collapse" id="menu">
+
+<ul class="navbar-nav ms-auto">
+
+<li class="nav-item">
+<a class="nav-link active" href="{{ url_for('home') }}">Home</a>
+</li>
+
+<li class="nav-item">
+<a class="nav-link" href="{{ url_for('about') }}">About</a>
+</li>
+
+<li class="nav-item">
+<a class="nav-link" href="#">Services</a>
+</li>
+
+
+
+<li class="nav-item">
+<a class="nav-link" href="{{ url_for('resources') }}">Resources</a>
+</li>
+<li class="nav-item">
+<a class="nav-link" href="{{ url_for('appointment') }}">Appointment</a>
+</li>
+
+
+<li class="nav-item">
+<a class="nav-link" href="#">Contact</a>
+</li>
+
+<li class="nav-item ms-lg-3">
+
+<a href="{{ url_for('login') }}" class="btn btn-login">
+
+Login
+
+</a>
+
+</li>
+
+</ul>
+
+</div>
+
+</div>
+
+</nav>
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: #f3f7fa;
+            color: #1e293b;
+        }
+
+        .contact-hero {
+            background: linear-gradient(135deg, #06232d, #0e4a5c);
+            padding: 65px 0 110px;
+            color: white;
+            border-radius: 0 0 35px 35px;
+        }
+
+        .mint {
+            color: #14b8a6;
+        }
+
+        .contact-card {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            border: 1px solid #e5e7eb;
+            height: 100%;
+        }
+
+        .info-card {
+            background: #0e4a5c;
+            color: white;
+            border-radius: 20px;
+            padding: 30px;
+            height: 100%;
+        }
+
+        .form-control {
+            padding: 12px 15px;
+            border-radius: 10px;
+            border: 1px solid #dbe3ea;
+        }
+
+        .form-control:focus {
+            border-color: #14b8a6;
+            box-shadow: 0 0 0 0.2rem rgba(20, 184, 166, 0.15);
+        }
+
+        .btn-contact {
+            background: #14b8a6;
+            color: white;
+            border: none;
+            padding: 12px 28px;
+            border-radius: 10px;
+            font-weight: 600;
+        }
+
+        .btn-contact:hover {
+            background: #0f9488;
+            color: white;
+        }
+
+        .info-item {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 28px;
+        }
+
+        .info-icon {
+            width: 45px;
+            height: 45px;
+            background: rgba(255,255,255,0.12);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            color: #5eead4;
+            flex-shrink: 0;
+        }
+    </style>
+</head>
+
+<body>
+
+
+<!-- HERO SECTION -->
+
+<section class="contact-hero text-center">
+
+    <div class="container">
+
+        <h1 class="fw-bold">
+            Contact <span class="mint">Us</span>
+        </h1>
+
+        <p class="text-white-50 mt-3">
+            We're here to listen, support and help you.
+        </p>
+
+    </div>
+
+</section>
+
+
+<!-- CONTACT SECTION -->
+
+<div class="container" style="margin-top: -65px;">
+
+    <!-- FLASH MESSAGES -->
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+
+                <div class="alert alert-{{ category }} alert-dismissible fade show"
+                     role="alert">
+
+                    {{ message }}
+
+                    <button type="button"
+                            class="btn-close"
+                            data-bs-dismiss="alert">
+                    </button>
+
+                </div>
+
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+
+    <div class="row g-4 pb-5">
+
+        <!-- CONTACT INFORMATION -->
+
+        <div class="col-lg-4">
+
+            <div class="info-card shadow-sm">
+
+                <h4 class="fw-bold mb-3">
+                    Get in Touch
+                </h4>
+
+                <p class="text-white-50 mb-4">
+                    Have a question or need help?
+                    Send us a message.
+                </p>
+
+                <div class="info-item">
+
+                    <div class="info-icon">
+                        <i class="bi bi-envelope"></i>
+                    </div>
+
+                    <div>
+                        <h6 class="fw-semibold">Email</h6>
+                        <p class="text-white-50 mb-0">
+                            support@mindcare.com
+                        </p>
+                    </div>
+
+                </div>
+
+                <div class="info-item">
+
+                    <div class="info-icon">
+                        <i class="bi bi-telephone"></i>
+                    </div>
+
+                    <div>
+                        <h6 class="fw-semibold">Phone</h6>
+                        <p class="text-white-50 mb-0">
+                            Contact support
+                        </p>
+                    </div>
+
+                </div>
+
+                <div class="info-item">
+
+                    <div class="info-icon">
+                        <i class="bi bi-clock"></i>
+                    </div>
+
+                    <div>
+                        <h6 class="fw-semibold">Support Hours</h6>
+                        <p class="text-white-50 mb-0">
+                            Monday - Saturday
+                        </p>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- CONTACT FORM -->
+
+        <div class="col-lg-8">
+
+            <div class="contact-card shadow-sm">
+
+                <h4 class="fw-bold mb-2">
+                    Send Us a Message
+                </h4>
+
+                <p class="text-secondary mb-4">
+                    Fill out the form below and we'll receive your message.
+                </p>
+
+                <form method="POST"
+                      action="{{ url_for('contact') }}">
+
+                    <div class="row g-3">
+
+                        <div class="col-md-6">
+
+                            <label class="form-label fw-semibold">
+                                Your Name
+                            </label>
+
+                            <input type="text"
+                                   name="name"
+                                   class="form-control"
+                                   placeholder="Enter your name"
+                                   maxlength="100"
+                                   required>
+
+                        </div>
+
+
+                        <div class="col-md-6">
+
+                            <label class="form-label fw-semibold">
+                                Email Address
+                            </label>
+
+                            <input type="email"
+                                   name="email"
+                                   class="form-control"
+                                   placeholder="Enter your email"
+                                   maxlength="150"
+                                   required>
+
+                        </div>
+
+
+                        <div class="col-12">
+
+                            <label class="form-label fw-semibold">
+                                Subject
+                            </label>
+
+                            <input type="text"
+                                   name="subject"
+                                   class="form-control"
+                                   placeholder="Enter message subject"
+                                   maxlength="200"
+                                   required>
+
+                        </div>
+
+
+                        <div class="col-12">
+
+                            <label class="form-label fw-semibold">
+                                Your Message
+                            </label>
+
+                            <textarea name="message"
+                                      class="form-control"
+                                      rows="5"
+                                      placeholder="Write your message here..."
+                                      required></textarea>
+
+                        </div>
+
+
+                        <div class="col-12">
+
+                            <button type="submit"
+                                    class="btn btn-contact">
+
+                                <i class="bi bi-send me-2"></i>
+                                Send Message
+
+                            </button>
+
+                        </div>
+
+                    </div>
+
+                </form>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+{% include 'includes/footer.html' %}
+
+{% include 'includes/sidebar.html' %}
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+</body>
+</html>

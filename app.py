@@ -6197,6 +6197,66 @@ def admin_appointment_detail(appointment_id):
         if db:
             db.close()
 
+
+# ==========================================
+# CONTACT US PAGE
+# ==========================================
+
+@app.route("/contact", methods=["GET", "POST"])
+def contact():
+
+    if request.method == "POST":
+
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip()
+        subject = request.form.get("subject", "").strip()
+        message = request.form.get("message", "").strip()
+
+        # Basic validation
+        if not name or not email or not subject or not message:
+            flash("Please fill all fields.", "warning")
+            return redirect(url_for("contact"))
+
+        db = None
+        cursor = None
+
+        try:
+            db = get_db_connection()
+            cursor = db.cursor()
+
+            cursor.execute("""
+                INSERT INTO contact_messages
+                (user_id, name, email, subject, message)
+                VALUES (%s, %s, %s, %s, %s)
+            """, (
+                session.get("user_id"),
+                name,
+                email,
+                subject,
+                message
+            ))
+
+            db.commit()
+
+            flash("Your message has been sent successfully!", "success")
+            return redirect(url_for("contact"))
+
+        except mysql.connector.Error as err:
+            if db:
+                db.rollback()
+
+            print("Contact Form Error:", err)
+            flash("Unable to send your message. Please try again.", "danger")
+
+        finally:
+            if cursor:
+                cursor.close()
+
+            if db:
+                db.close()
+
+    return render_template("contact.html")
+
 # ===========================
 # LOGOUT
 # ===========================

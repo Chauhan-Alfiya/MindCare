@@ -305,7 +305,7 @@ border-radius:0;
 
             <div class="profile-avatar">
 
-                {{ session['username'][0]|upper }}
+                {{ session.get('username', 'U')[0]|upper }}
 
             </div>
 
