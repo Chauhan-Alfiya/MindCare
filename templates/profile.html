@@ -828,7 +828,22 @@
                                         <select
                                             name="class"
                                             class="form-select">
+                                            <option value="11th"
+                                                {% if user.get('class') == '11th' %}
+                                                    selected
+                                                {% endif %}>
 
+                                                11th
+
+                                            </option>
+                                            <option value="11th"
+                                                {% if user.get('class') == '11th' %}
+                                                    selected
+                                                {% endif %}>
+
+                                                11th
+
+                                            </option>
                                             <option value="11th"
                                                 {% if user.get('class') == '11th' %}
                                                     selected

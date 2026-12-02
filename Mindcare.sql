@@ -51,12 +51,13 @@ VALUES
 -- STUDENT DETAILS
 CREATE TABLE student_details(
     user_id INT,
-    class ENUM('11th','12th') NOT NULL,
+    class ENUM('9th','10th','11th','12th') NOT NULL,
     stream ENUM(
         'Science',
         'Commerce',
         'Arts'
-    ) NOT NULL,
+        'Other'
+    ) NULL,
     PRIMARY KEY(user_id),
     FOREIGN KEY(user_id) REFERENCES users(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

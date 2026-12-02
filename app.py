@@ -858,7 +858,7 @@ def register():
                     "stream",
                     ""
                 ).strip()
-                if not student_class or not stream:
+                if not student_class :
                     db.rollback()
                     flash(
                         "Please select class and stream."
@@ -5340,12 +5340,12 @@ def admin_students():
             query += " AND u.is_active = FALSE"
 
         # CLASS FILTER
-        if student_class in ["11th", "12th"]:
+        if student_class in ["9th","10th","11th", "12th"]:
             query += " AND sd.class = %s"
             params.append(student_class)
 
         # STREAM FILTER
-        if stream in ["Science", "Commerce", "Arts"]:
+        if stream in ["Science", "Commerce", "Arts","Other"]:
             query += " AND sd.stream = %s"
             params.append(stream)
 
@@ -5439,10 +5439,10 @@ def admin_edit_student(student_id):
             if not username or not email:
                 flash("Username and email are required.", "danger")
 
-            elif student_class not in ["11th", "12th"]:
+            elif student_class not in ["9th","10th","11th", "12th"]:
                 flash("Please select a valid class.", "danger")
 
-            elif stream not in ["Science", "Commerce", "Arts"]:
+            elif stream not in ["Science", "Commerce", "Arts","Other"]:
                 flash("Please select a valid stream.", "danger")
 
             else:
